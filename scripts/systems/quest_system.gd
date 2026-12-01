@@ -1,7 +1,7 @@
 class_name QuestSystem
 extends Node
 
-const SUPPORTED_VILLAGE_OFFERS: Array[String] = ["q_village_wood_01", "q_village_herbs_02", "q_village_fence_03", "q_village_water_05", "q_village_bridge_24"]
+const SUPPORTED_VILLAGE_OFFERS: Array[String] = ["q_village_wood_01", "q_village_herbs_02", "q_village_fence_03", "q_village_water_05", "q_village_bridge_24", "q_village_watchpost_26"]
 
 var _quests_defs: Dictionary = {}
 var _active_quests: Dictionary = {} # quest_id -> Dictionary state
@@ -99,6 +99,11 @@ func start_village_quest(template_id: String, settlement_id: String) -> bool:
 		SignalBus.bridge_site_queried.emit(settlement["tile"], bridge)
 		if bridge.is_empty():
 			return false
+	var watchpost: Dictionary = {}
+	if template_id == "q_village_watchpost_26":
+		SignalBus.watchpost_site_queried.emit(settlement["tile"], watchpost)
+		if watchpost.is_empty():
+			return false
 	var action_text: String = str(template.get("action", ""))
 	var count: int = maxi(1, int(objective.get("count", 1)))
 	var target_settlement: String = "соседнего поселения"
@@ -121,6 +126,10 @@ func start_village_quest(template_id: String, settlement_id: String) -> bool:
 		quest_state["bridge_direction"] = Config.vec2i_to_key(bridge["direction"])
 		quest_state["progress"]["required"] = int(bridge["length"])
 		quest_state["description"] += " Секций: %d. Начало ремонта: (%d, %d)." % [int(bridge["length"]), bridge["site"].x, bridge["site"].y]
+	if not watchpost.is_empty():
+		quest_state["watchpost_wall"] = Config.vec2i_to_key(watchpost["wall"])
+		quest_state["watchpost_torch"] = Config.vec2i_to_key(watchpost["torch"])
+		quest_state["description"] += " Стена: (%d, %d). Факел: (%d, %d)." % [watchpost["wall"].x, watchpost["wall"].y, watchpost["torch"].x, watchpost["torch"].y]
 	_active_quests[quest_id] = quest_state
 	SignalBus.quest_started.emit(quest_id)
 	_emit_snapshot()
@@ -173,6 +182,15 @@ func _on_village_quest_offers_queried(settlement_id: String, result: Dictionary)
 			var bridge: Dictionary = {}
 			SignalBus.bridge_site_queried.emit(settlement["tile"], bridge)
 			if bridge.is_empty():
+				continue
+		if template_id == "q_village_watchpost_26":
+			var watchpost_settlement: Dictionary = {}
+			SignalBus.village_quest_settlement_queried.emit(settlement_id, watchpost_settlement)
+			if not watchpost_settlement.has("tile"):
+				continue
+			var watchpost: Dictionary = {}
+			SignalBus.watchpost_site_queried.emit(watchpost_settlement["tile"], watchpost)
+			if watchpost.is_empty():
 				continue
 		offers.append({"id": template_id, "title": str(template.get("hook", template_id))})
 	result["offers"] = offers
@@ -413,6 +431,25 @@ func _on_structure_built(structure_id: String, _tile_pos: Vector2i) -> void:
 		var t_id: String = str(st.get("target_id", ""))
 		if str(st.get("type", "")) == "build" and (t_id.is_empty() or t_id == structure_id):
 			advance_quest(str(qid), 1)
+	for qid: Variant in _active_quests.keys():
+		var post: Dictionary = _active_quests[qid]
+		if str(post.get("template_id", "")) != "q_village_watchpost_26":
+			continue
+		var key: String = Config.vec2i_to_key(_tile_pos)
+		var component: String = ""
+		if structure_id in ["wood_wall", "wall"] and key == str(post.get("watchpost_wall", "")):
+			component = "wall"
+		elif structure_id == "torch" and key == str(post.get("watchpost_torch", "")):
+			component = "torch"
+		if component.is_empty():
+			continue
+		var built: Array = post.get("watchpost_built", [])
+		if built.has(component):
+			continue
+		built.append(component)
+		post["watchpost_built"] = built
+		_active_quests[qid] = post
+		advance_quest(str(qid), 1)
 	if structure_id not in ["wood_wall", "wall"]:
 		return
 	for qid in _active_quests.keys():

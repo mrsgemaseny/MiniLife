@@ -101,6 +101,7 @@ func _ready() -> void:
 	SignalBus.settlement_status_changed.connect(_on_alife_settlement_changed)
 	SignalBus.story_patrol_spawn_requested.connect(_on_story_patrol_spawn_requested)
 	SignalBus.bridge_site_queried.connect(_on_bridge_site_queried)
+	SignalBus.watchpost_site_queried.connect(_on_watchpost_site_queried)
 
 func _exit_tree() -> void:
 	for job: ChunkTerrainJob in _terrain_jobs.values():
@@ -443,6 +444,45 @@ func _on_bridge_site_queried(settlement_tile: Vector2i, result: Dictionary) -> v
 						_bridge_site_cache[cache_key] = result.duplicate()
 						return
 	_bridge_site_cache[cache_key] = {}
+
+
+func _on_watchpost_site_queried(settlement_tile: Vector2i, result: Dictionary) -> void:
+	var graph: WorldGraph = _terrain.get_graph()
+	for radius: int in range(1, 31):
+		for dy: int in range(-radius, radius + 1):
+			for dx: int in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var road: Vector2i = settlement_tile + Vector2i(dx, dy)
+				if not graph.is_road_at(Vector2(road) + Vector2(0.5, 0.5)):
+					continue
+				for direction: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP, Vector2i.DOWN]:
+					var wall: Vector2i = road + direction
+					var torch: Vector2i = wall + Vector2i(-direction.y, direction.x)
+					if graph.is_road_at(Vector2(wall) + Vector2(0.5, 0.5)) or graph.is_road_at(Vector2(torch) + Vector2(0.5, 0.5)):
+						continue
+					var wall_state: TileState = get_tile(wall)
+					var torch_state: TileState = get_tile(torch)
+					if wall_state.tile_id not in ["grass", "dirt"] or torch_state.tile_id not in ["grass", "dirt"]:
+						continue
+					if not _terrain.get_resource_node_at(wall).is_empty() or not _terrain.get_resource_node_at(torch).is_empty():
+						continue
+					var clear_approach: bool = true
+					for near_y: int in range(-1, 2):
+						for near_x: int in range(-1, 2):
+							var nearby: Vector2i = Vector2i(near_x, near_y)
+							if not _terrain.get_resource_node_at(wall + nearby).is_empty() or not _terrain.get_resource_node_at(torch + nearby).is_empty() or not get_tile(wall + nearby).structure_id.is_empty() or not get_tile(torch + nearby).structure_id.is_empty():
+								clear_approach = false
+								break
+						if not clear_approach:
+							break
+					if not clear_approach:
+						continue
+					if not wall_state.passable or not torch_state.passable or not wall_state.structure_id.is_empty() or not torch_state.structure_id.is_empty() or not wall_state.resource_id.is_empty() or not torch_state.resource_id.is_empty():
+						continue
+					result["wall"] = wall
+					result["torch"] = torch
+					return
 
 
 func get_fog_state(pos: Vector2i) -> FogState:

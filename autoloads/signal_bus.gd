@@ -31,6 +31,7 @@ signal structure_placement_rejected(structure_id: String, tile_pos: Vector2i, re
 signal structure_restored(structure_id: String, tile_pos: Vector2i)
 signal bridge_plank_placed(tile_pos: Vector2i)
 signal bridge_site_queried(settlement_tile: Vector2i, result: Dictionary)
+signal watchpost_site_queried(settlement_tile: Vector2i, result: Dictionary)
 signal structure_built(structure_id: String, tile_pos: Vector2i)
 signal structure_removal_requested(tile_pos: Vector2i, refund_to: Node)
 signal structure_destroyed(structure_id: String, tile_pos: Vector2i)
