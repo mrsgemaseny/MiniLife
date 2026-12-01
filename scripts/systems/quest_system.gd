@@ -1,7 +1,7 @@
 class_name QuestSystem
 extends Node
 
-const STARTER_VILLAGE_OFFERS: Array[String] = ["q_village_wood_01", "q_village_herbs_02", "q_village_fence_03", "q_village_water_05"]
+const SUPPORTED_VILLAGE_OFFERS: Array[String] = ["q_village_wood_01", "q_village_herbs_02", "q_village_fence_03", "q_village_water_05", "q_village_bridge_24"]
 
 var _quests_defs: Dictionary = {}
 var _active_quests: Dictionary = {} # quest_id -> Dictionary state
@@ -37,6 +37,7 @@ func _connect_signals() -> void:
 	SignalBus.village_quest_start_requested.connect(_on_village_quest_start_requested)
 	SignalBus.village_resident_spoken_to.connect(_on_village_resident_spoken_to)
 	SignalBus.village_quest_action_performed.connect(_on_village_quest_action_performed)
+	SignalBus.bridge_plank_placed.connect(_on_bridge_plank_placed)
 	SignalBus.hour_passed.connect(_on_hour_passed)
 	SignalBus.npc_killed.connect(_on_npc_killed)
 	SignalBus.item_crafted.connect(_on_item_crafted)
@@ -92,6 +93,11 @@ func start_village_quest(template_id: String, settlement_id: String) -> bool:
 	var target_id: String = str(objective.get("target_id", ""))
 	if target_id.is_empty():
 		return false
+	var bridge: Dictionary = {}
+	if template_id == "q_village_bridge_24":
+		SignalBus.bridge_site_queried.emit(settlement["tile"], bridge)
+		if bridge.is_empty():
+			return false
 	var action_text: String = str(template.get("action", ""))
 	var count: int = maxi(1, int(objective.get("count", 1)))
 	var target_settlement: String = "соседнего поселения"
@@ -102,13 +108,19 @@ func start_village_quest(template_id: String, settlement_id: String) -> bool:
 		target_settlement = str(neighbor.get("name", connections[0]))
 	var title: String = str(template.get("hook", template_id)).replace("{settlement}", str(settlement["name"]))
 	title = title.replace("{target_settlement}", target_settlement).replace("{faction}", str(settlement.get("owner_faction", "")))
-	_active_quests[quest_id] = {
+	var quest_state: Dictionary = {
 		"id": quest_id, "template_id": template_id, "settlement_id": settlement_id,
 		"title": title, "description": action_text.replace("{settlement}", str(settlement["name"])).replace("{target_settlement}", target_settlement).replace("{faction}", str(settlement.get("owner_faction", ""))),
 		"type": "village", "action_type": str(template.get("action_type", "")),
 		"target_id": target_id, "progress": {"current": 0, "required": count},
 		"time_limit": -1.0, "elapsed_hours": 0.0,
 	}
+	if not bridge.is_empty():
+		quest_state["bridge_site"] = Config.vec2i_to_key(bridge["site"])
+		quest_state["bridge_direction"] = Config.vec2i_to_key(bridge["direction"])
+		quest_state["progress"]["required"] = int(bridge["length"])
+		quest_state["description"] += " Секций: %d. Начало ремонта: (%d, %d)." % [int(bridge["length"]), bridge["site"].x, bridge["site"].y]
+	_active_quests[quest_id] = quest_state
 	SignalBus.quest_started.emit(quest_id)
 	_emit_snapshot()
 	SignalBus.notification_posted.emit("Новое поручение: " + title)
@@ -123,9 +135,17 @@ func _on_village_quest_offers_queried(settlement_id: String, result: Dictionary)
 	var reputation: Dictionary = {}
 	SignalBus.local_rep_queried.emit(settlement_id, reputation)
 	var local_value: int = int(reputation.get("value", 0))
-	for template: Dictionary in DataRegistry.get_rows("quests_village"):
+	var templates: Array[Dictionary] = []
+	for preferred_id: String in SUPPORTED_VILLAGE_OFFERS:
+		var preferred: Dictionary = DataRegistry.get_entry("quests_village", preferred_id)
+		if not preferred.is_empty():
+			templates.append(preferred)
+	for candidate: Dictionary in DataRegistry.get_rows("quests_village"):
+		if str(candidate.get("id", "")) not in SUPPORTED_VILLAGE_OFFERS:
+			templates.append(candidate)
+	for template: Dictionary in templates:
 		var template_id: String = str(template.get("id", ""))
-		if template_id not in STARTER_VILLAGE_OFFERS and str(template.get("action_type", "")) not in ["доставка", "охота"]:
+		if template_id not in SUPPORTED_VILLAGE_OFFERS and str(template.get("action_type", "")) not in ["доставка", "охота"]:
 			continue
 		var instance_id: String = template_id + "@" + settlement_id
 		if _active_quests.has(instance_id):
@@ -144,6 +164,15 @@ func _on_village_quest_offers_queried(settlement_id: String, result: Dictionary)
 		var minimum: int = int(template.get("min_reputation", -2))
 		if minimum > -2 and local_value < minimum * 20:
 			continue
+		if template_id == "q_village_bridge_24":
+			var settlement: Dictionary = {}
+			SignalBus.village_quest_settlement_queried.emit(settlement_id, settlement)
+			if not settlement.has("tile"):
+				continue
+			var bridge: Dictionary = {}
+			SignalBus.bridge_site_queried.emit(settlement["tile"], bridge)
+			if bridge.is_empty():
+				continue
 		if offers.size() < 5:
 			offers.append({"id": template_id, "title": str(template.get("hook", template_id))})
 	result["offers"] = offers
@@ -177,6 +206,27 @@ func _on_village_quest_action_performed(settlement_id: String, action_type: Stri
 		if not expected.is_empty() and expected != target_id:
 			continue
 		advance_quest(str(quest_id), amount)
+
+func _on_bridge_plank_placed(tile_pos: Vector2i) -> void:
+	for quest_id: Variant in _active_quests.keys():
+		var state: Dictionary = _active_quests[quest_id]
+		if str(state.get("template_id", "")) != "q_village_bridge_24":
+			continue
+		var site: Vector2i = Config.key_to_vec2i(str(state.get("bridge_site", "0,0")))
+		var direction: Vector2i = Config.key_to_vec2i(str(state.get("bridge_direction", "0,0")))
+		var expected: Array[String] = []
+		for index: int in range(int(state.get("progress", {}).get("required", 3))):
+			expected.append(Config.vec2i_to_key(site + direction * index))
+		var key: String = Config.vec2i_to_key(tile_pos)
+		if not expected.has(key):
+			continue
+		var placed: Array = state.get("bridge_tiles", [])
+		if placed.has(key):
+			continue
+		placed.append(key)
+		state["bridge_tiles"] = placed
+		_active_quests[quest_id] = state
+		advance_quest(str(quest_id), 1)
 
 func advance_quest(quest_id: String, delta_count: int = 1) -> void:
 	if not _active_quests.has(quest_id):

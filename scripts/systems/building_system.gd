@@ -168,7 +168,8 @@ func can_place_block(structure_id: String, tile_pos: Vector2i) -> bool:
 		return false
 	var terrain: Dictionary = {}
 	SignalBus.world_tile_queried.emit(tile_pos, terrain)
-	if terrain.is_empty() or not bool(terrain.get("passable", false)):
+	var is_water_plank: bool = structure_id == "floor" and str(terrain.get("tile_id", "")) == "water"
+	if terrain.is_empty() or (not bool(terrain.get("passable", false)) and not is_water_plank):
 		return false
 	if bool(terrain.get("occupied", false)) and str(terrain.get("structure_id", "")) not in ["floor", "stone_floor"]:
 		return false
@@ -200,13 +201,23 @@ func place_block_from_hand(structure_id: String, tile_pos: Vector2i, builder: No
 		return false
 	if not can_place_block(structure_id, tile_pos):
 		return false
+	var over_water: bool = _is_water_plank(structure_id, tile_pos)
 	_spawn_structure_node(structure_id, tile_pos, true, true)
 	if builder != null:
 		var skills: SkillsComponent = builder.get("skills") as SkillsComponent
 		if skills != null:
 			skills.gain_xp("construction", 8.0)
 	SignalBus.structure_built.emit(structure_id, tile_pos)
+	if over_water:
+		SignalBus.bridge_plank_placed.emit(tile_pos)
 	return true
+
+func _is_water_plank(structure_id: String, tile_pos: Vector2i) -> bool:
+	if structure_id != "floor":
+		return false
+	var terrain: Dictionary = {}
+	SignalBus.world_tile_queried.emit(tile_pos, terrain)
+	return str(terrain.get("tile_id", "")) == "water"
 
 
 func _on_build_mode_changed(structure_id: String) -> void:
@@ -231,6 +242,7 @@ func _on_build_requested(structure_id: String, tile_pos: Vector2i, builder: Node
 func _on_structure_placement_validated(structure_id: String, tile_pos: Vector2i, builder: Node) -> void:
 	if not has_materials(builder, structure_id) or not can_place_block(structure_id, tile_pos):
 		return
+	var over_water: bool = _is_water_plank(structure_id, tile_pos)
 	if builder != null:
 		consume_materials(builder, structure_id)
 		var skills: SkillsComponent = builder.get("skills") as SkillsComponent
@@ -238,6 +250,8 @@ func _on_structure_placement_validated(structure_id: String, tile_pos: Vector2i,
 			skills.gain_xp("construction", 14.0)
 	_spawn_structure_node(structure_id, tile_pos, true, true)
 	SignalBus.structure_built.emit(structure_id, tile_pos)
+	if over_water:
+		SignalBus.bridge_plank_placed.emit(tile_pos)
 
 
 func _on_structure_restored(structure_id: String, tile_pos: Vector2i) -> void:

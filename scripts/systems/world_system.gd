@@ -52,6 +52,7 @@ var _retired_jobs: Array[ChunkTerrainJob] = []
 var _alife_seed_structures: Dictionary = {}
 var _draw_bounds: Rect2i
 var _story_patrol: Array[NPCBase] = []
+var _bridge_site_cache: Dictionary = {}
 
 
 func _ready() -> void:
@@ -62,6 +63,7 @@ func _ready() -> void:
 			return
 		var state: TileState = get_tile(tile)
 		result["biome"] = state.biome_id
+		result["tile_id"] = state.tile_id
 		result["passable"] = is_passable(tile)
 		result["occupied"] = not state.resource_id.is_empty() or not state.structure_id.is_empty()
 		result["structure_id"] = state.structure_id
@@ -98,6 +100,7 @@ func _ready() -> void:
 	SignalBus.alife_entity_layer_ready.emit(self)
 	SignalBus.settlement_status_changed.connect(_on_alife_settlement_changed)
 	SignalBus.story_patrol_spawn_requested.connect(_on_story_patrol_spawn_requested)
+	SignalBus.bridge_site_queried.connect(_on_bridge_site_queried)
 
 func _exit_tree() -> void:
 	for job: ChunkTerrainJob in _terrain_jobs.values():
@@ -373,6 +376,8 @@ func get_tile(pos: Vector2i) -> TileState:
 	var state: TileState = TileState.new()
 	state.pos = pos
 	state.biome_id = get_biome_cached(pos)
+	if state.biome_id == "water":
+		state.tile_id = "water"
 	state.passable = not state.biome_id.is_empty() and state.biome_id != "mountains" and state.biome_id != "water"
 	if _terrain.get_generator_version() >= TerrainGenerator.AUTHORED_ROADS_VERSION \
 			and _terrain.get_graph().is_road_at(Vector2(pos) + Vector2(0.5, 0.5)):
@@ -408,6 +413,36 @@ func get_tile(pos: Vector2i) -> TileState:
 		if pinfo.get("tile_pos") == pos:
 			state.poi_id = str(pinfo.get("poi_id", ""))
 	return state
+
+func _on_bridge_site_queried(settlement_tile: Vector2i, result: Dictionary) -> void:
+	var cache_key: String = Config.vec2i_to_key(settlement_tile)
+	if _bridge_site_cache.has(cache_key):
+		result.merge(_bridge_site_cache[cache_key])
+		return
+	for radius: int in range(1, 41):
+		for dy: int in range(-radius, radius + 1):
+			for dx: int in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var first: Vector2i = settlement_tile + Vector2i(dx, dy)
+				if get_tile(first).tile_id != "water":
+					continue
+				for direction: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP, Vector2i.DOWN]:
+					if not get_tile(first - direction).passable:
+						continue
+					for length: int in range(1, 13):
+						var next: TileState = get_tile(first + direction * length)
+						if next.tile_id == "water":
+							continue
+						if length >= 3 and next.passable:
+							result["site"] = first
+							result["direction"] = direction
+							result["length"] = length
+						break
+					if result.has("site"):
+						_bridge_site_cache[cache_key] = result.duplicate()
+						return
+	_bridge_site_cache[cache_key] = {}
 
 
 func get_fog_state(pos: Vector2i) -> FogState:
@@ -583,6 +618,7 @@ func _setup_runtime_tilesets() -> void:
 
 func _on_game_started(world_seed: int, _slot: String, is_new: bool) -> void:
 	_clear_story_patrol()
+	_bridge_site_cache.clear()
 	_unload_all_chunks()
 	_biome_cache.clear()
 	if is_new:
@@ -1140,12 +1176,15 @@ func _on_chunk_delta_loaded(cpos: Vector2i, delta: Dictionary) -> void:
 
 
 func _record_built_structure(structure_id: String, tile_pos: Vector2i) -> void:
+	if structure_id == "floor":
+		_bridge_site_cache.clear()
 	var cpos: Vector2i = Config.tile_to_chunk(tile_pos)
 	var delta: Dictionary = _get_or_create_delta(cpos)
 	var structures: Dictionary = delta.get("structures", {})
 	structures[Config.vec2i_to_key(tile_pos)] = structure_id
 	delta["structures"] = structures
 	_commit_delta(cpos, delta)
+	queue_redraw()
 
 
 func _on_structure_removal_requested(tile_pos: Vector2i, _refund_to: Node) -> void:

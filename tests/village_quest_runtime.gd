@@ -57,7 +57,8 @@ func run() -> void:
 	SignalBus.local_rep_change_requested.emit(id, 95, "verification")
 	for row: Dictionary in DataRegistry.get_rows("quests_village"):
 		var template_id: String = str(row.get("id", ""))
-		if template_id in ["q_village_wood_01", "q_village_water_05"]:
+		# Bridge requires a real water crossing and is covered by bridge_repair_runtime.
+		if template_id in ["q_village_wood_01", "q_village_water_05", "q_village_bridge_24"]:
 			continue
 		check(quests.start_village_quest(template_id, id), "Village template can bind: " + template_id)
 	var food_before: float = restored.food
