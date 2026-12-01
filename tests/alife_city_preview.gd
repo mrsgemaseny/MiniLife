@@ -42,7 +42,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 		if can_render:
 			await RenderingServer.frame_post_draw
-	# A-Life is off: the city is its static squads.
+	# Local residents use static squads; traveling agents use the global simulation.
 	var active: int = 0
 	for node: Node in get_tree().get_nodes_in_group("npc"):
 		if node.get_meta("settlement_id", "") == city.settlement_id and node.has_meta("squad_id"):

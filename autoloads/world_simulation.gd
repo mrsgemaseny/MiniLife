@@ -20,10 +20,9 @@ var _encounter_views: Dictionary = {}
 var _escort_reward_check: bool = false
 var _settlement_chunks: Dictionary = {}
 var _squads_by_chunk: Dictionary = {}
-# A-Life is off for now: settlements are static squads, nothing travels or ticks.
-# Bandit camps and animals are local spawns and keep living. Tests of the A-Life layer
-# switch it back on explicitly.
-var alife_enabled: bool = false
+# Settlement squads remain local; travelers, trade, and faction changes run in the
+# global simulation between visits.
+var alife_enabled: bool = true
 var _territorial_claims: Dictionary = {}
 var _last_published_event: int = 0
 var _last_published_rumor: int = 0
@@ -98,10 +97,8 @@ func _process(_delta: float) -> void:
 	var target: float = float(GameManager.get_day() - 1) * 24.0 + GameManager.get_hour()
 	var step: float = GLOBAL_TICK_INTERVAL / Config.SECONDS_PER_GAME_HOUR
 	# Limit work per frame; preserve pending game time rather than dropping ticks.
-	var count: int = 0
-	while target - world.simulated_hour >= step and count < 8:
+	if target - world.simulated_hour >= step:
 		_run_global_tick(step)
-		count += 1
 
 const LocalWarrants = preload("res://scripts/alife/factions/local_warrants.gd")
 

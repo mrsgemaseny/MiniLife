@@ -164,7 +164,6 @@ func run() -> void:
 	check(int(quests._active_quests[water_id]["progress"]["current"]) == 1, "Repeated conversation with one resident counts once")
 	peasants[1].interact(player)
 	SignalBus.dialogue_choice_selected.emit(0)
-	var prosperity_before: float = village.prosperity
 	SignalBus.player_teleport_requested.emit(Config.world_to_iso(elder_tile))
 	for frame: int in range(100):
 		await get_tree().process_frame
@@ -179,6 +178,7 @@ func run() -> void:
 	elder.interact(player)
 	var water_turn_in: int = _choice_index("quest_id", water_id)
 	check(water_turn_in >= 0, "Elder accepts two resident reports")
+	var prosperity_before: float = village.prosperity
 	if water_turn_in >= 0:
 		SignalBus.dialogue_choice_selected.emit(water_turn_in)
 	check(quests._completed_quests.has(water_id) and village.prosperity == minf(100.0, prosperity_before + 2.0), "Negotiation changes village prosperity")

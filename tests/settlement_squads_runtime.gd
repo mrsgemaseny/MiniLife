@@ -33,7 +33,7 @@ func run() -> void:
 	SaveSystem.instance = null
 	GameManager.start_new_game(12345, "settlement_squads_verification")
 	main.get_node("UILayer/MainMenu").close_menu()
-	check(not WorldSimulation.alife_enabled, "A-Life is switched off by default")
+	check(WorldSimulation.alife_enabled, "A-Life runs by default")
 
 	for row: Dictionary in DataRegistry.get_rows("npc_models"):
 		check(NpcModelArt.texture(str(row["id"])) != null, "Model texture loads: " + str(row["id"]))
@@ -115,6 +115,7 @@ func run() -> void:
 
 	var hour_before: float = WorldSimulation.world.simulated_hour
 	var ticks_before: int = WorldSimulation.world.tick_count
+	WorldSimulation.alife_enabled = false
 	# Far enough that the squad chunk is streamed out, then back.
 	var anchor_chunk: Vector2i = Config.tile_to_chunk(target.anchor_tile)
 	var world_system: WorldSystem = main.get_node("World") as WorldSystem
@@ -130,4 +131,5 @@ func run() -> void:
 	check(wounded.size() == 1 and is_equal_approx(wounded[0].stats.health, wounded_health), "Wounds persist across the reload")
 	check(WorldSimulation.world.tick_count == ticks_before, "No A-Life ticks run while it is off")
 	check(WorldSimulation.world.simulated_hour >= hour_before, "A-Life clock follows game time while off")
+	WorldSimulation.alife_enabled = true
 	get_tree().quit(0 if failures == 0 else 1)
