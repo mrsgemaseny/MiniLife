@@ -63,8 +63,17 @@ func run() -> void:
 		check(quests.start_village_quest(template_id, id), "Village template can bind: " + template_id)
 	var food_before: float = restored.food
 	var hunt_id: String = "q_village_boar_29@" + id
-	SignalBus.npc_killed.emit("forest_boar", "wildlife", "player")
+	var hunted_boar: EnemyBase = EnemyBase.new()
+	hunted_boar.enemy_id = "forest_boar"
+	hunted_boar.global_position = Config.world_to_iso(restored.tile + Vector2i(100, 0))
+	SignalBus.entity_died.emit(hunted_boar, "player")
+	check(int(quests._active_quests[hunt_id]["progress"]["current"]) == 0, "Distant boar does not satisfy village hunt")
+	hunted_boar.global_position = Config.world_to_iso(restored.tile + Vector2i(12, 0))
+	SignalBus.entity_died.emit(hunted_boar, "world")
+	check(int(quests._active_quests[hunt_id]["progress"]["current"]) == 0, "Non-player kill does not satisfy village hunt")
+	SignalBus.entity_died.emit(hunted_boar, "player")
+	hunted_boar.free()
 	quests.complete_quest(hunt_id)
-	check(quests._completed_quests.has(hunt_id) and restored.food == food_before + 8.0, "Real kill signal completes hunt and changes village food")
+	check(quests._completed_quests.has(hunt_id) and restored.food == food_before + 8.0, "Local player kill completes hunt and changes village food")
 	print("VILLAGE QUEST RUNTIME: ", "PASS" if failures == 0 else "FAIL", " failures=", failures)
 	get_tree().quit(0 if failures == 0 else 1)

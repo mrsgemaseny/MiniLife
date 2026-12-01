@@ -40,6 +40,7 @@ func _connect_signals() -> void:
 	SignalBus.bridge_plank_placed.connect(_on_bridge_plank_placed)
 	SignalBus.hour_passed.connect(_on_hour_passed)
 	SignalBus.npc_killed.connect(_on_npc_killed)
+	SignalBus.entity_died.connect(_on_entity_died)
 	SignalBus.item_crafted.connect(_on_item_crafted)
 	SignalBus.structure_built.connect(_on_structure_built)
 	SignalBus.resource_harvested.connect(_on_resource_harvested)
@@ -384,11 +385,20 @@ func _on_npc_killed(npc_id: String, _faction: String, killer: String) -> void:
 		var t_id: String = str(st.get("target_id", ""))
 		if str(st.get("type", "")) == "kill" and (t_id.is_empty() or t_id == npc_id):
 			advance_quest(str(qid), 1)
-	for qid in _active_quests.keys():
+
+func _on_entity_died(entity: Node, killer_id: String) -> void:
+	if killer_id != "player" or not entity is EnemyBase:
+		return
+	var enemy: EnemyBase = entity as EnemyBase
+	var death_tile: Vector2i = Config.iso_to_world(enemy.global_position)
+	for qid: Variant in _active_quests.keys():
 		var village: Dictionary = _active_quests[qid]
-		if str(village.get("type", "")) == "village" and str(village.get("action_type", "")) == "охота" and str(village.get("target_id", "")) == npc_id:
+		if str(village.get("type", "")) != "village" or str(village.get("action_type", "")) != "охота" or str(village.get("target_id", "")) != enemy.enemy_id:
+			continue
+		var settlement: Dictionary = {}
+		SignalBus.village_quest_settlement_queried.emit(str(village.get("settlement_id", "")), settlement)
+		if settlement.has("tile") and Config.tile_distance(death_tile, settlement["tile"]) <= 40:
 			advance_quest(str(qid), 1)
-			break
 
 func _on_item_crafted(item_id: String) -> void:
 	for qid in _active_quests.keys():
