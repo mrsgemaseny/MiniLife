@@ -10,6 +10,7 @@ var _active_settlement_id: String = ""
 var _active_resident_settlement_id: String = ""
 var _current_choices: Array[Dictionary] = []
 var _role_lines: Dictionary = {}
+var _story_patrol_pending: bool = false
 
 func _ready() -> void:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/dialogues_ru.json"))
@@ -17,6 +18,7 @@ func _ready() -> void:
 		_role_lines = parsed
 	SignalBus.village_elder_interacted.connect(_on_village_elder_interacted)
 	SignalBus.village_resident_spoken_to.connect(_on_village_resident_spoken_to)
+	SignalBus.story_patrol_spoken_to.connect(func() -> void: _story_patrol_pending = true)
 	SignalBus.dialogue_started.connect(_on_dialogue_started)
 	SignalBus.dialogue_choice_selected.connect(_on_choice_selected)
 	SignalBus.dialogue_end_requested.connect(_end_dialogue)
@@ -24,6 +26,10 @@ func _ready() -> void:
 func _on_dialogue_started(npc_id: String, dialogue_id: String) -> void:
 	_active_npc_id = npc_id
 	_active_dialogue_id = dialogue_id
+	if _story_patrol_pending:
+		_story_patrol_pending = false
+		_show_story_patrol_order()
+		return
 	if npc_id == "village_elder" and not _active_settlement_id.is_empty():
 		_show_village_elder()
 		return
@@ -42,6 +48,18 @@ func _on_dialogue_started(npc_id: String, dialogue_id: String) -> void:
 		return
 	_active_node_id = str(dlg.get("root_node", dlg.get("start_node", "root")))
 	_show_node(dlg, _active_node_id)
+
+func _show_story_patrol_order() -> void:
+	var target: Dictionary = {}
+	SignalBus.story_village_target_queried.emit(WorldLayout.start_tile(), target)
+	var place: String = str(target.get("name", "ближайшую деревню"))
+	var tile: Vector2i = target.get("tile", Vector2i.ZERO)
+	var message: String = "Приказ: отправляйся в %s и поговори со старостой. Деревня отмечена на глобальной карте." % place
+	if tile != Vector2i.ZERO:
+		message += " Ориентир: участок (%d, %d)." % [tile.x / 1000, tile.y / 1000]
+	_current_choices.clear()
+	_current_choices.append({"text": "Понял. Найду старосту.", "action": "end"})
+	SignalBus.dialogue_node_shown.emit("Командир патруля", message, _current_choices)
 
 func _on_village_elder_interacted(settlement_id: String) -> void:
 	_active_settlement_id = settlement_id

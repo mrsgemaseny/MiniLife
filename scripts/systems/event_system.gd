@@ -8,6 +8,7 @@ var _events_defs: Dictionary = {}
 var _cooldowns: Dictionary = {} # event_id -> int (days remaining)
 var _current_day: int = 1
 var _endgame: EndgameDirector = EndgameDirector.new()
+var _story_order_received: bool = false
 
 func _ready() -> void:
 	_events_defs = DataRegistry.get_table("events")
@@ -18,12 +19,15 @@ func _ready() -> void:
 	SignalBus.game_started.connect(_on_game_started)
 	SignalBus.save_data_requested.connect(_on_save_data_requested)
 	SignalBus.save_data_loaded.connect(_on_save_data_loaded)
+	SignalBus.story_patrol_spoken_to.connect(_on_story_patrol_spoken_to)
+	SignalBus.player_tile_changed.connect(_on_story_player_tile_changed)
 
 func _on_game_started(_seed: int, _slot: String, is_new: bool) -> void:
 	if is_new:
 		_cooldowns.clear()
 		_current_day = 1
 		_endgame = EndgameDirector.new()
+		_story_order_received = false
 
 func _on_save_data_requested(bundle: Dictionary) -> void:
 	var world: Dictionary = bundle.get("world", {})
@@ -33,6 +37,7 @@ func _on_save_data_requested(bundle: Dictionary) -> void:
 		"defeated_bosses": _endgame.defeated_bosses.duplicate(),
 		"stronghold_unlocked": _endgame.stronghold_unlocked,
 		"game_won": _endgame.game_won,
+		"story_order_received": _story_order_received,
 	}
 	bundle["world"] = world
 
@@ -47,9 +52,29 @@ func _on_save_data_loaded(bundle: Dictionary) -> void:
 	var player: Dictionary = bundle.get("player", {})
 	var progression: Dictionary = player.get("progression", {})
 	_endgame.game_won = bool(saved.get("game_won", progression.get("endgame_completed", false)))
+	_story_order_received = bool(saved.get("story_order_received", false))
+	if _current_day >= 4 and not _story_order_received:
+		call_deferred("_request_story_patrol")
+
+func _on_story_patrol_spoken_to() -> void:
+	_story_order_received = true
+	SignalBus.notification_posted.emit("Приказ получен. Найди старосту в указанной деревне.")
+
+func _on_story_player_tile_changed(tile: Vector2i) -> void:
+	if _current_day >= 4 and not _story_order_received and Config.tile_distance(tile, WorldLayout.start_tile()) <= 50:
+		_request_story_patrol()
+
+func _request_story_patrol() -> void:
+	if _story_order_received:
+		return
+	if Config.tile_distance(GameManager.get_player_tile(), WorldLayout.start_tile()) > 50:
+		return
+	SignalBus.story_patrol_spawn_requested.emit(WorldLayout.start_tile())
 
 func _on_day_passed(day: int) -> void:
 	_current_day = day
+	if day >= 4 and not _story_order_received:
+		_request_story_patrol()
 	var expired: Array[String] = []
 	for k in _cooldowns.keys():
 		var rem: int = int(_cooldowns[k]) - 1

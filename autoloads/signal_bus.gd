@@ -159,6 +159,9 @@ signal village_quest_start_requested(template_id: String, settlement_id: String,
 signal village_quest_action_performed(settlement_id: String, action_type: String, target_id: String, amount: int)
 signal village_quest_settlement_queried(settlement_id: String, result: Dictionary)
 signal village_quest_ripple_requested(settlement_id: String, changes: Dictionary, result: Dictionary)
+signal story_village_target_queried(origin: Vector2i, result: Dictionary)
+signal story_patrol_spawn_requested(origin: Vector2i)
+signal story_patrol_spoken_to()
 signal endgame_stronghold_revealed(tile_pos: Vector2i)
 signal endgame_victory_achieved()
 

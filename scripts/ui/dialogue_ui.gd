@@ -4,6 +4,7 @@ extends Control
 @onready var speaker_label: Label = $PanelContainer/VBoxContainer/SpeakerLabel
 @onready var body_label: Label = $PanelContainer/VBoxContainer/DialogueText
 @onready var choices_box: VBoxContainer = $PanelContainer/VBoxContainer/ChoicesScroll/ChoicesBox
+@onready var panel: PanelContainer = $PanelContainer
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -14,6 +15,9 @@ func _ready() -> void:
 
 func _on_dialogue_node_shown(speaker: String, text: String, choices: Array) -> void:
 	visible = true
+	if panel != null:
+		panel.offset_top = -95.0 if choices.size() <= 2 else -180.0
+		panel.offset_bottom = 85.0 if choices.size() <= 2 else 140.0
 	SignalBus.ui_panel_toggled.emit("dialogue", true, true)
 	if speaker_label != null:
 		speaker_label.text = speaker
@@ -34,7 +38,7 @@ func _on_dialogue_node_shown(speaker: String, text: String, choices: Array) -> v
 			SignalBus.dialogue_choice_selected.emit(idx)
 		)
 		choices_box.add_child(btn)
-	if speaker in ["Староста", "Житель"]:
+	if speaker in ["Староста", "Житель", "Командир патруля"]:
 		return
 
 	var trade_btn: Button = Button.new()

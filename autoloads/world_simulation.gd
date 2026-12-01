@@ -41,6 +41,7 @@ func _ready() -> void:
 	SignalBus.alife_entity_layer_ready.connect(_on_entity_layer_ready)
 	SignalBus.alife_settlement_queried.connect(_on_settlement_queried)
 	SignalBus.village_quest_settlement_queried.connect(_on_village_quest_settlement_queried)
+	SignalBus.story_village_target_queried.connect(_on_story_village_target_queried)
 	SignalBus.village_quest_ripple_requested.connect(_on_village_quest_ripple_requested)
 	SignalBus.settlement_squads_queried.connect(_on_squads_queried)
 	SignalBus.alife_political_map_queried.connect(_on_political_map_queried)
@@ -562,6 +563,30 @@ func _on_village_quest_settlement_queried(settlement_id: String, result: Diction
 	result["connections"] = settlement.connections.duplicate()
 	result["owner_faction"] = settlement.owner_faction
 	result["tile"] = settlement.tile
+
+func _on_story_village_target_queried(origin: Vector2i, result: Dictionary) -> void:
+	if not _initialized:
+		return
+	var nearest: AlifeSettlement = null
+	var nearest_distance: int = 2147483647
+	for settlement: AlifeSettlement in world.settlements.all():
+		if settlement.settlement_type != "village" or settlement.status != AlifeSettlement.Status.NORMAL:
+			continue
+		var has_elder: bool = false
+		for squad: SettlementSquad in squads_of(settlement.settlement_id):
+			if squad.npc_id == "village_elder":
+				has_elder = true
+				break
+		if not has_elder:
+			continue
+		var distance: int = Config.tile_distance(origin, settlement.tile)
+		if distance < nearest_distance:
+			nearest = settlement
+			nearest_distance = distance
+	if nearest != null:
+		result["settlement_id"] = nearest.settlement_id
+		result["name"] = nearest.name
+		result["tile"] = nearest.tile
 
 func _on_village_quest_ripple_requested(settlement_id: String, changes: Dictionary, result: Dictionary) -> void:
 	if not _initialized:

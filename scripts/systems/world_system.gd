@@ -51,6 +51,7 @@ var _terrain_jobs: Dictionary = {}
 var _retired_jobs: Array[ChunkTerrainJob] = []
 var _alife_seed_structures: Dictionary = {}
 var _draw_bounds: Rect2i
+var _story_patrol: Array[NPCBase] = []
 
 
 func _ready() -> void:
@@ -96,6 +97,7 @@ func _ready() -> void:
 	SignalBus.save_data_loaded.connect(_on_save_data_loaded)
 	SignalBus.alife_entity_layer_ready.emit(self)
 	SignalBus.settlement_status_changed.connect(_on_alife_settlement_changed)
+	SignalBus.story_patrol_spawn_requested.connect(_on_story_patrol_spawn_requested)
 
 func _exit_tree() -> void:
 	for job: ChunkTerrainJob in _terrain_jobs.values():
@@ -580,6 +582,7 @@ func _setup_runtime_tilesets() -> void:
 
 
 func _on_game_started(world_seed: int, _slot: String, is_new: bool) -> void:
+	_clear_story_patrol()
 	_unload_all_chunks()
 	_biome_cache.clear()
 	if is_new:
@@ -602,6 +605,52 @@ func _on_game_started(world_seed: int, _slot: String, is_new: bool) -> void:
 		_last_player_tile = Vector2i(-99999, -99999)
 		var ptile: Vector2i = GameManager.get_player_tile()
 		_on_player_tile_changed(ptile)
+
+func _clear_story_patrol() -> void:
+	for member: NPCBase in _story_patrol:
+		if is_instance_valid(member):
+			member.queue_free()
+	_story_patrol.clear()
+
+func _on_story_patrol_spawn_requested(origin: Vector2i) -> void:
+	for member: NPCBase in _story_patrol:
+		if is_instance_valid(member) and member.has_meta("story_patrol_leader"):
+			return
+	_clear_story_patrol()
+	if origin.x < 0 or not _terrain.is_in_world(origin):
+		return
+	var selected: Array[Vector2i] = []
+	for radius: int in range(4, 11):
+		for dy: int in range(-radius, radius + 1):
+			for dx: int in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var tile: Vector2i = origin + Vector2i(dx, dy)
+				if is_passable(tile) and get_tile(tile).resource_id.is_empty():
+					selected.append(tile)
+					if selected.size() == 3:
+						break
+				if selected.size() == 3:
+					break
+			if selected.size() == 3:
+				break
+		if selected.size() == 3:
+			break
+	if selected.size() < 3:
+		return
+	for index: int in range(3):
+		var npc: NPCBase = NPC_SCENE.instantiate() as NPCBase
+		npc.npc_id = "border_guard"
+		npc.spawn_uid = "story_patrol_%d" % index
+		npc.set_meta("npc_model", "soldier_sword" if index == 0 else "militia_spear")
+		if index == 0:
+			npc.set_meta("story_patrol_leader", true)
+		npc.patrol_points = [selected[index]] as Array[Vector2i]
+		npc.global_position = Config.world_to_iso(selected[index])
+		add_child(npc)
+		npc.display_name = "Командир патруля" if index == 0 else "Солдат"
+		_story_patrol.append(npc)
+	SignalBus.notification_posted.emit("У лагеря появился патруль. Поговори с командиром.")
 
 
 func _ensure_starter_camp(spawn_tile: Vector2i) -> void:

@@ -190,6 +190,8 @@ func transition_to(new_state: State) -> void:
 
 func interact(_interactor: Node) -> void:
 	transition_to(State.GIVE_QUEST)
+	if is_instance_valid(_interactor) and _interactor.is_in_group("player") and has_meta("story_patrol_leader"):
+		SignalBus.story_patrol_spoken_to.emit()
 	if is_instance_valid(_interactor) and _interactor.is_in_group("player") and has_meta("global_agent_id"):
 		SignalBus.alife_resident_spoken_to.emit(str(get_meta("global_agent_id")))
 	if is_instance_valid(_interactor) and _interactor.is_in_group("player") and npc_id == "village_elder" and has_meta("settlement_id"):
