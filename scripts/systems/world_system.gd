@@ -275,7 +275,10 @@ func _draw() -> void:
 			if not base_token.is_empty() and base_token != "grass":
 				var base_color: Color = _base_token_color(base_token)
 				var base_polygon: PackedVector2Array = IsoMath.cell_polygon(center)
-				IsoMath.draw_quad(self, base_polygon, base_color)
+				if base_token == "water":
+					_draw_authored_water(tpos, base_polygon, base_color)
+				else:
+					IsoMath.draw_quad(self, base_polygon, base_color)
 				if WorldBaseOverlay.is_solid(base_token) and base_token != "water":
 					draw_polyline(base_polygon, base_color.darkened(0.25), 0.8, true)
 				continue
@@ -371,6 +374,38 @@ func _base_token_color(token: String) -> Color:
 		"wheat": return Color("c9b263")
 		"dirt": return Color("796e56")
 	return Color("6a8250")
+
+
+func _draw_authored_water(tile: Vector2i, polygon: PackedVector2Array, water: Color) -> void:
+	var colors: PackedColorArray = PackedColorArray([water, water, water, water])
+	var left: Vector2i = tile + Vector2i.LEFT
+	var right: Vector2i = tile + Vector2i.RIGHT
+	var up: Vector2i = tile + Vector2i.UP
+	var down: Vector2i = tile + Vector2i.DOWN
+	if _base_overlay.token_at(left) != "water" and get_biome_cached(left) != "water":
+		var shore: Color = _shore_color(left)
+		colors[0] = shore
+		colors[3] = shore
+	if _base_overlay.token_at(right) != "water" and get_biome_cached(right) != "water":
+		var shore: Color = _shore_color(right)
+		colors[1] = shore
+		colors[2] = shore
+	if _base_overlay.token_at(up) != "water" and get_biome_cached(up) != "water":
+		var shore: Color = _shore_color(up)
+		colors[0] = shore
+		colors[1] = shore
+	if _base_overlay.token_at(down) != "water" and get_biome_cached(down) != "water":
+		var shore: Color = _shore_color(down)
+		colors[2] = shore
+		colors[3] = shore
+	draw_primitive(polygon, colors, PackedVector2Array())
+
+
+func _shore_color(tile: Vector2i) -> Color:
+	var biome: String = get_biome_cached(tile)
+	if biome == "plains":
+		return Color("6c8254")
+	return ProceduralTileset.BIOME_PALETTE.get(biome, Color("6c8254"))
 
 
 func get_tile(pos: Vector2i) -> TileState:
@@ -1309,6 +1344,9 @@ func load_save_data(w: Dictionary) -> void:
 	_seed = int(w.get("world_seed", Config.DEFAULT_WORLD_SEED))
 	_terrain.setup(_seed, int(w.get("generator_version", TerrainGenerator.GENERATOR_VERSION)))
 	_base_overlay.setup(_seed, _terrain.get_generator_version())
+	var saved_quests: Variant = w.get("quests", {})
+	if saved_quests is Dictionary:
+		_base_overlay.preserve_bridge_water(saved_quests as Dictionary)
 	_biome_cache.clear()
 	if _fog != null:
 		_fog.from_dict(w.get("fog", {}))

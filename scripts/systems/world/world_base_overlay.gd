@@ -2,6 +2,8 @@ class_name WorldBaseOverlay
 extends RefCounted
 
 const MAX_LOADED_BASES: int = 3
+const RIVERSIDE_SOURCE: String = BaseTemplateCatalog.SOURCE_ROOT + "MiniLife_Living_Riverside_Village_36.json"
+const RIVERSIDE_CENTERLINE_PATH: String = "res://data/base_tiles/riverside_centerline.json"
 const TOKEN_TO_POINT_TYPE: Dictionary = {
 	"settlement_castle": "castle",
 	"settlement_city": "city",
@@ -20,6 +22,9 @@ var _graph: WorldGraph = null
 var _placements: Dictionary[Vector2i, Dictionary] = {}
 var _empty_cells: Dictionary[Vector2i, bool] = {}
 var _order: Array[Vector2i] = []
+var _riverside_centers: Dictionary = {}
+var _riverside_half_width: int = 3
+var _preserved_bridge_water: Dictionary[Vector2i, bool] = {}
 
 
 func setup(seed_value: int, generator_version: int) -> void:
@@ -29,10 +34,22 @@ func setup(seed_value: int, generator_version: int) -> void:
 	_placements.clear()
 	_empty_cells.clear()
 	_order.clear()
+	_preserved_bridge_water.clear()
 	if _enabled and _catalog == null:
 		_catalog = BaseTemplateCatalog.load_default()
 		if _catalog == null:
 			_enabled = false
+	if _enabled and _riverside_centers.is_empty():
+		var file: FileAccess = FileAccess.open(RIVERSIDE_CENTERLINE_PATH, FileAccess.READ)
+		if file != null:
+			var parsed: Variant = JSON.parse_string(file.get_as_text())
+			if parsed is Dictionary and str(parsed.get("source", "")) == RIVERSIDE_SOURCE.trim_prefix(BaseTemplateCatalog.SOURCE_ROOT):
+				var width: int = int(parsed.get("width", 0))
+				if width >= 3 and width <= 15 and width % 2 == 1 and parsed.get("centers") is Dictionary:
+					_riverside_half_width = width >> 1
+					_riverside_centers = parsed["centers"]
+		if _riverside_centers.is_empty():
+			push_error("WorldBaseOverlay: riverside centerline is unavailable")
 
 
 func token_at(tile: Vector2i) -> String:
@@ -43,7 +60,45 @@ func token_at(tile: Vector2i) -> String:
 	if placement.is_empty():
 		return ""
 	var local: Vector2i = tile - cell * GlobalLandscapeMap.CELL_TILES - (placement["offset"] as Vector2i)
-	return (placement["template"] as PackedBaseTemplate).block_at(local)
+	var template: PackedBaseTemplate = placement["template"] as PackedBaseTemplate
+	var token: String = template.block_at(local)
+	if token == "water" and template.source_path == RIVERSIDE_SOURCE and not _riverside_centers.is_empty() and not _preserved_bridge_water.has(tile):
+		if not _riverside_centers.has(str(local.y)) or absi(local.x - int(_riverside_centers[str(local.y)])) > _riverside_half_width:
+			return ""
+	return token
+
+
+func preserve_bridge_water(quest_state: Dictionary) -> void:
+	var active_value: Variant = quest_state.get("active", {})
+	if not active_value is Dictionary:
+		return
+	var active: Dictionary = active_value as Dictionary
+	for id: Variant in active:
+		if not active[id] is Dictionary:
+			continue
+		var state: Dictionary = active[id] as Dictionary
+		if str(state.get("template_id", "")) != "q_village_bridge_24":
+			continue
+		var progress: Variant = state.get("progress", {})
+		if not progress is Dictionary:
+			continue
+		var span: int = int((progress as Dictionary).get("required", 0))
+		var site_key: String = str(state.get("bridge_site", ""))
+		var direction_key: String = str(state.get("bridge_direction", ""))
+		var site_parts: PackedStringArray = site_key.split(",")
+		var direction_parts: PackedStringArray = direction_key.split(",")
+		if span < 1 or span > 12 or site_parts.size() != 2 or direction_parts.size() != 2:
+			continue
+		if not site_parts[0].is_valid_int() or not site_parts[1].is_valid_int() or not direction_parts[0].is_valid_int() or not direction_parts[1].is_valid_int():
+			continue
+		var site: Vector2i = Config.key_to_vec2i(site_key)
+		var direction: Vector2i = Config.key_to_vec2i(direction_key)
+		if not WorldLayout.contains_tile(site) or direction not in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			continue
+		for index: int in range(span):
+			var tile: Vector2i = site + direction * index
+			if WorldLayout.contains_tile(tile):
+				_preserved_bridge_water[tile] = true
 
 
 func placement_for_cell(cell: Vector2i) -> Dictionary:
