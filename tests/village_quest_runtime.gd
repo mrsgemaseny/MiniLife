@@ -61,6 +61,33 @@ func run() -> void:
 		if template_id in ["q_village_wood_01", "q_village_water_05", "q_village_bridge_24", "q_village_watchpost_26"]:
 			continue
 		check(quests.start_village_quest(template_id, id), "Village template can bind: " + template_id)
+	var tools_id: String = "q_village_missing_tools_23@" + id
+	var distant_store: StructureEntity = StructureEntity.new()
+	distant_store.structure_id = "storage"
+	distant_store.tile_pos = restored.tile + Vector2i(100, 0)
+	add_child(distant_store)
+	distant_store.interact(self)
+	var store: StructureEntity = StructureEntity.new()
+	store.structure_id = "storage"
+	store.tile_pos = restored.tile + Vector2i(2, 2)
+	add_child(store)
+	SignalBus.village_resident_spoken_to.emit(id, "worker_one")
+	SignalBus.village_resident_spoken_to.emit(id, "worker_one")
+	check(int(quests._active_quests[tools_id]["progress"]["current"]) == 0, "Repeated witness does not solve missing tools")
+	var tools_save: Dictionary = {"world": {}}
+	SignalBus.save_data_requested.emit(tools_save)
+	SignalBus.save_data_loaded.emit(tools_save)
+	SignalBus.game_started.emit(4321, "village_quest_verification", false)
+	restored = WorldSimulation.world.settlements.find(id) as AlifeSettlement
+	SignalBus.village_resident_spoken_to.emit(id, "worker_two")
+	check(int(quests._active_quests[tools_id]["progress"]["current"]) == 0, "Distant storage does not solve missing tools")
+	store.interact(self)
+	check(int(quests._active_quests[tools_id]["progress"]["current"]) == 1, "Two witnesses and local storage solve missing tools after reload")
+	var iron_before: float = float(restored.stockpile.get("iron_ingot", 0.0))
+	quests.complete_quest(tools_id)
+	check(quests._completed_quests.has(tools_id) and float(restored.stockpile.get("iron_ingot", 0.0)) == iron_before + 2.0, "Missing tools reward restores village iron")
+	store.queue_free()
+	distant_store.queue_free()
 	var food_before: float = restored.food
 	var hunt_id: String = "q_village_boar_29@" + id
 	var hunted_boar: EnemyBase = EnemyBase.new()

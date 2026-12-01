@@ -554,6 +554,8 @@ func interact(actor: Node) -> void:
 		"research_table":
 			SignalBus.research_table_opened.emit()
 		"storage":
+			if actor != null and actor.is_in_group("player"):
+				SignalBus.structure_interacted.emit(structure_id, tile_pos, actor)
 			SignalBus.storage_container_opened.emit("chest_" + Config.vec2i_to_key(tile_pos), tile_pos)
 		"bed":
 			if actor != null:

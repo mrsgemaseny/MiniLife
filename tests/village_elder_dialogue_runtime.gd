@@ -192,11 +192,17 @@ func run() -> void:
 				var template_id: String = str((action as Dictionary).get("template_id", ""))
 				if not template_id.is_empty() and not visible_templates.has(template_id):
 					visible_templates.append(template_id)
+				if template_id == "q_village_missing_tools_23" and DisplayServer.get_name() != "headless":
+					for frame: int in range(3):
+						await get_tree().process_frame
+					var tools_preview: Image = get_viewport().get_texture().get_image()
+					if tools_preview != null:
+						tools_preview.save_png(ProjectSettings.globalize_path("user://village_missing_tools_offer.png"))
 		var next_page: int = _choice_index("page", str(page + 1))
 		if next_page < 0:
 			break
 		SignalBus.dialogue_choice_selected.emit(next_page)
-	for template_id: String in ["q_village_grain_06", "q_village_bandages_07", "q_village_planks_08", "q_village_boar_29"]:
+	for template_id: String in ["q_village_grain_06", "q_village_bandages_07", "q_village_planks_08", "q_village_missing_tools_23", "q_village_boar_29"]:
 		check(visible_templates.has(template_id), "Paged elder offers reachable quest: " + template_id)
 	for frame: int in range(3):
 		await get_tree().process_frame

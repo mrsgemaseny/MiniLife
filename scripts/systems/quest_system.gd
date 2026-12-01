@@ -1,7 +1,7 @@
 class_name QuestSystem
 extends Node
 
-const SUPPORTED_VILLAGE_OFFERS: Array[String] = ["q_village_wood_01", "q_village_herbs_02", "q_village_fence_03", "q_village_water_05", "q_village_bridge_24", "q_village_watchpost_26"]
+const SUPPORTED_VILLAGE_OFFERS: Array[String] = ["q_village_wood_01", "q_village_herbs_02", "q_village_fence_03", "q_village_water_05", "q_village_missing_tools_23", "q_village_bridge_24", "q_village_watchpost_26"]
 
 var _quests_defs: Dictionary = {}
 var _active_quests: Dictionary = {} # quest_id -> Dictionary state
@@ -36,6 +36,7 @@ func _connect_signals() -> void:
 	SignalBus.village_quest_offers_queried.connect(_on_village_quest_offers_queried)
 	SignalBus.village_quest_start_requested.connect(_on_village_quest_start_requested)
 	SignalBus.village_resident_spoken_to.connect(_on_village_resident_spoken_to)
+	SignalBus.structure_interacted.connect(_on_structure_interacted)
 	SignalBus.village_quest_action_performed.connect(_on_village_quest_action_performed)
 	SignalBus.bridge_plank_placed.connect(_on_bridge_plank_placed)
 	SignalBus.hour_passed.connect(_on_hour_passed)
@@ -130,6 +131,8 @@ func start_village_quest(template_id: String, settlement_id: String) -> bool:
 		quest_state["watchpost_wall"] = Config.vec2i_to_key(watchpost["wall"])
 		quest_state["watchpost_torch"] = Config.vec2i_to_key(watchpost["torch"])
 		quest_state["description"] += " Стена: (%d, %d). Факел: (%d, %d)." % [watchpost["wall"].x, watchpost["wall"].y, watchpost["torch"].x, watchpost["torch"].y]
+	if template_id == "q_village_missing_tools_23":
+		quest_state["description"] += " Поговорите с двумя разными жителями и осмотрите деревенский склад."
 	_active_quests[quest_id] = quest_state
 	SignalBus.quest_started.emit(quest_id)
 	_emit_snapshot()
@@ -200,16 +203,50 @@ func _on_village_resident_spoken_to(settlement_id: String, resident_uid: String)
 	if settlement_id.is_empty() or resident_uid.is_empty():
 		return
 	var quest_id: String = "q_village_water_05@" + settlement_id
-	if not _active_quests.has(quest_id):
+	if _active_quests.has(quest_id):
+		var state: Dictionary = _active_quests[quest_id]
+		var seen: Array = state.get("seen_residents", [])
+		if not seen.has(resident_uid):
+			seen.append(resident_uid)
+			state["seen_residents"] = seen
+			_active_quests[quest_id] = state
+			advance_quest(quest_id, 1)
+	var tools_id: String = "q_village_missing_tools_23@" + settlement_id
+	if not _active_quests.has(tools_id):
 		return
+	var tools: Dictionary = _active_quests[tools_id]
+	if int(tools.get("progress", {}).get("current", 0)) > 0:
+		return
+	var witnesses: Array = tools.get("witnesses", [])
+	if witnesses.has(resident_uid):
+		return
+	witnesses.append(resident_uid)
+	tools["witnesses"] = witnesses
+	_active_quests[tools_id] = tools
+	SignalBus.notification_posted.emit("Опрос работников: %d/2." % mini(witnesses.size(), 2))
+	_try_finish_tools_investigation(tools_id)
+
+func _on_structure_interacted(structure_id: String, tile_pos: Vector2i, actor: Node) -> void:
+	if structure_id != "storage" or actor == null or not actor.is_in_group("player"):
+		return
+	for quest_id: Variant in _active_quests.keys():
+		var state: Dictionary = _active_quests[quest_id]
+		if str(state.get("template_id", "")) != "q_village_missing_tools_23" or bool(state.get("storage_checked", false)):
+			continue
+		var settlement: Dictionary = {}
+		SignalBus.village_quest_settlement_queried.emit(str(state.get("settlement_id", "")), settlement)
+		if not settlement.has("tile") or Config.tile_distance(tile_pos, settlement["tile"]) > 40:
+			continue
+		state["storage_checked"] = true
+		_active_quests[quest_id] = state
+		SignalBus.notification_posted.emit("Склад проверен. Сопоставьте находку с показаниями работников.")
+		_try_finish_tools_investigation(str(quest_id))
+
+func _try_finish_tools_investigation(quest_id: String) -> void:
 	var state: Dictionary = _active_quests[quest_id]
-	var seen: Array = state.get("seen_residents", [])
-	if seen.has(resident_uid):
-		return
-	seen.append(resident_uid)
-	state["seen_residents"] = seen
-	_active_quests[quest_id] = state
-	advance_quest(quest_id, 1)
+	if state.get("storage_checked", false) and (state.get("witnesses", []) as Array).size() >= 2 and int(state.get("progress", {}).get("current", 0)) == 0:
+		advance_quest(quest_id, 1)
+		SignalBus.notification_posted.emit("Пропавшие инструменты найдены. Сообщите старосте.")
 
 func _on_village_quest_action_performed(settlement_id: String, action_type: String, target_id: String, amount: int) -> void:
 	if amount <= 0:
