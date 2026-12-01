@@ -173,8 +173,7 @@ func _on_village_quest_offers_queried(settlement_id: String, result: Dictionary)
 			SignalBus.bridge_site_queried.emit(settlement["tile"], bridge)
 			if bridge.is_empty():
 				continue
-		if offers.size() < 5:
-			offers.append({"id": template_id, "title": str(template.get("hook", template_id))})
+		offers.append({"id": template_id, "title": str(template.get("hook", template_id))})
 	result["offers"] = offers
 	result["turn_ins"] = turn_ins
 

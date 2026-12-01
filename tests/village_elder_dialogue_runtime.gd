@@ -182,6 +182,50 @@ func run() -> void:
 	if water_turn_in >= 0:
 		SignalBus.dialogue_choice_selected.emit(water_turn_in)
 	check(quests._completed_quests.has(water_id) and village.prosperity == minf(100.0, prosperity_before + 2.0), "Negotiation changes village prosperity")
+	SignalBus.local_rep_change_requested.emit(village.settlement_id, 100, "quest_page_verification")
+	elder.interact(player)
+	var visible_templates: Array[String] = []
+	for page: int in range(8):
+		for choice: Dictionary in shown_choices:
+			var action: Variant = choice.get("action", {})
+			if action is Dictionary:
+				var template_id: String = str((action as Dictionary).get("template_id", ""))
+				if not template_id.is_empty() and not visible_templates.has(template_id):
+					visible_templates.append(template_id)
+		var next_page: int = _choice_index("page", str(page + 1))
+		if next_page < 0:
+			break
+		SignalBus.dialogue_choice_selected.emit(next_page)
+	for template_id: String in ["q_village_grain_06", "q_village_bandages_07", "q_village_planks_08", "q_village_boar_29"]:
+		check(visible_templates.has(template_id), "Paged elder offers reachable quest: " + template_id)
+	for frame: int in range(3):
+		await get_tree().process_frame
+	if DisplayServer.get_name() != "headless":
+		var pages_preview: Image = get_viewport().get_texture().get_image()
+		if pages_preview != null:
+			pages_preview.save_png(ProjectSettings.globalize_path("user://village_elder_pages_preview.png"))
+	elder.interact(player)
+	var bandage_offer: int = -1
+	for page: int in range(8):
+		bandage_offer = _choice_index("template_id", "q_village_bandages_07")
+		if bandage_offer >= 0:
+			break
+		var next_page: int = _choice_index("page", str(page + 1))
+		if next_page < 0:
+			break
+		SignalBus.dialogue_choice_selected.emit(next_page)
+	check(bandage_offer >= 0, "Bandage delivery can be chosen through elder dialogue")
+	if bandage_offer >= 0:
+		SignalBus.dialogue_choice_selected.emit(bandage_offer)
+		var bandage_id: String = "q_village_bandages_07@" + village.settlement_id
+		check(quests._active_quests.has(bandage_id), "Bandage quest starts from a later page")
+		check(inventory.add_item("bandage", 5) == 5, "Player can carry bandages")
+		elder.interact(player)
+		var bandage_turn_in: int = _choice_index("quest_id", bandage_id)
+		check(bandage_turn_in >= 0, "Elder shows turn in on the first page")
+		if bandage_turn_in >= 0:
+			SignalBus.dialogue_choice_selected.emit(bandage_turn_in)
+		check(quests._completed_quests.has(bandage_id) and inventory.count_of("bandage") == 0, "Paged delivery removes goods and completes")
 	print("VILLAGE ELDER DIALOGUE: ", "PASS" if failures == 0 else "FAIL", " failures=", failures)
 	get_tree().quit(0 if failures == 0 else 1)
 

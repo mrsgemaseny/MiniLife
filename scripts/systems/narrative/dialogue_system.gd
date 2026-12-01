@@ -81,7 +81,7 @@ func _show_village_resident() -> void:
 	_current_choices.append({"text": "Спасибо за разговор.", "action": "end"})
 	SignalBus.dialogue_node_shown.emit("Житель", text_line, _current_choices)
 
-func _show_village_elder() -> void:
+func _show_village_elder(page: int = 0) -> void:
 	var settlement: Dictionary = {}
 	SignalBus.village_quest_settlement_queried.emit(_active_settlement_id, settlement)
 	if settlement.is_empty():
@@ -99,7 +99,11 @@ func _show_village_elder() -> void:
 	_current_choices.clear()
 	for row: Dictionary in available.get("turn_ins", []):
 		_current_choices.append({"text": "Сдать: " + str(row["title"]), "action": {"type": "turn_in_quest", "quest_id": str(row["id"])}})
-	for row: Dictionary in available.get("offers", []):
+	var offers: Array = available.get("offers", [])
+	var page_count: int = maxi(1, ceili(float(offers.size()) / 5.0))
+	var current_page: int = clampi(page, 0, page_count - 1)
+	for index: int in range(current_page * 5, mini(offers.size(), (current_page + 1) * 5)):
+		var row: Dictionary = offers[index]
 		var template_id: String = str(row["id"])
 		var template: Dictionary = DataRegistry.get_entry("quests_village", template_id)
 		var description: String = str(template.get("action", ""))
@@ -113,6 +117,10 @@ func _show_village_elder() -> void:
 		description = description.replace("{target_settlement}", target_name)
 		description = description.replace("{faction}", str(settlement.get("owner_faction", "")))
 		_current_choices.append({"text": description, "action": {"type": "start_village_quest", "template_id": template_id}})
+	if current_page > 0:
+		_current_choices.append({"text": "Предыдущие поручения", "action": {"type": "village_quest_page", "page": current_page - 1}})
+	if current_page + 1 < page_count:
+		_current_choices.append({"text": "Ещё поручения (%d/%d)" % [current_page + 2, page_count], "action": {"type": "village_quest_page", "page": current_page + 1}})
 	_current_choices.append({"text": "Пока не могу помочь.", "action": "end"})
 	SignalBus.dialogue_node_shown.emit("Староста", greeting, _current_choices)
 
@@ -164,6 +172,9 @@ func _on_choice_selected(choice_index: int) -> void:
 	if act is Dictionary:
 		var adict: Dictionary = act
 		var atype: String = str(adict.get("type", ""))
+		if atype == "village_quest_page":
+			_show_village_elder(int(adict.get("page", 0)))
+			return
 		if atype == "start_village_quest":
 			var result: Dictionary = {}
 			SignalBus.village_quest_start_requested.emit(str(adict.get("template_id", "")), _active_settlement_id, result)
