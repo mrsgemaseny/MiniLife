@@ -19,6 +19,7 @@ const ENEMY_SCENE: PackedScene = preload("res://scenes/entities/enemy_base.tscn"
 const ResourceNodeClass = preload("res://scripts/entities/resource_node.gd")
 const AnimalEntityClass = preload("res://scripts/entities/animal_entity.gd")
 const GlobalCellFogScript = preload("res://scripts/systems/world/global_cell_fog.gd")
+const SettlementMaterials = preload("res://scripts/systems/world/settlement_materials.gd")
 
 @onready var ground_tile_map: TileMap = $GroundTileMap
 @onready var chunk_container: Node2D = $ChunkContainer
@@ -283,12 +284,12 @@ func _draw() -> void:
 				var base_polygon: PackedVector2Array = IsoMath.cell_polygon(center)
 				if base_token == "water":
 					_draw_authored_water(tpos, base_polygon, base_color)
+				elif base_token in ["brick", "stone_wall", "wood_wall", "pillar"]:
+					_draw_authored_wall(tpos, base_token)
 				else:
 					IsoMath.draw_quad(self, base_polygon, base_color)
 					if base_token in ["wood_floor", "stone_floor"]:
 						_draw_authored_floor_detail(center, tpos, base_token, base_color)
-				if WorldBaseOverlay.is_solid(base_token) and base_token != "water":
-					draw_polyline(base_polygon, base_color.darkened(0.25), 0.8, true)
 				continue
 			if _terrain.get_generator_version() >= TerrainGenerator.AUTHORED_ROADS_VERSION \
 					and _terrain.get_graph().is_road_at(Vector2(tpos) + Vector2(0.5, 0.5)):
@@ -382,6 +383,16 @@ func _base_token_color(token: String) -> Color:
 		"wheat": return Color("c9b263")
 		"dirt": return Color("796e56")
 	return Color("6a8250")
+
+
+func _draw_authored_wall(tile: Vector2i, token: String) -> void:
+	var material: int = SettlementMaterials.Kind.OAK if token == "wood_wall" else SettlementMaterials.Kind.ASHLAR
+	var tint: Color = Color.WHITE
+	match token:
+		"brick": tint = Color("b69a87")
+		"stone_wall": tint = Color("aaa8a2")
+		"pillar": tint = Color("87827a")
+	SettlementMaterials.draw_ground(self, tile, material, 4, tint)
 
 
 func _draw_authored_floor_detail(center: Vector2, tile: Vector2i, token: String, color: Color) -> void:
