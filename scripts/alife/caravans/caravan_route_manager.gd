@@ -40,10 +40,6 @@ static func dispatch(world: AlifeWorldContext, route: CaravanRoute) -> bool:
 	var cost: int = cargo_value(cargo)
 	if cost <= 0 or destination.market_funds < cost + TRIP_MARGIN:
 		return false
-	var destination_tile: Vector2i = destination.tile + Vector2i(2, 2)
-	var path: Array[Vector2i] = world.travel.request_path(world.world_seed, source.tile, destination_tile)
-	if path.is_empty():
-		return false
 	var merchant: GlobalAgent = world.agents.find(route.merchant_id) as GlobalAgent
 	if merchant == null or not merchant.alive:
 		merchant = null
@@ -76,6 +72,10 @@ static func dispatch(world: AlifeWorldContext, route: CaravanRoute) -> bool:
 	var faction: AlifeFaction = world.factions.find(home.owner_faction) as AlifeFaction
 	var credit: int = maxi(0, required - home.treasury)
 	if credit > 0 and (faction == null or faction.treasury < credit):
+		return false
+	var destination_tile: Vector2i = destination.tile + Vector2i(2, 2)
+	var path: Array[Vector2i] = world.travel.request_path(world.world_seed, source.tile, destination_tile)
+	if path.is_empty():
 		return false
 	if credit > 0:
 		faction.treasury -= credit

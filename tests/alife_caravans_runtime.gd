@@ -55,6 +55,14 @@ func money(world: AlifeWorldContext) -> int:
 	return result
 
 func _ready() -> void:
+	var no_crew_world: AlifeWorldContext = fixture()
+	no_crew_world.travel.background_enabled = true
+	for candidate: GlobalAgent in no_crew_world.agents.by_settlement("a"):
+		if candidate.role == "trader":
+			candidate.role = "farmer"
+	check(not CaravanRouteManager.dispatch(no_crew_world, no_crew_world.routes.find("a_to_b") as CaravanRoute), "Dispatch requires a merchant")
+	check(no_crew_world.travel._requests.is_empty() and not no_crew_world.travel.is_path_pending(no_crew_world.world_seed, (no_crew_world.settlements.find("a") as AlifeSettlement).tile, (no_crew_world.settlements.find("b") as AlifeSettlement).tile + Vector2i(2, 2)), "Missing crew does not enqueue a route")
+	no_crew_world.travel.shutdown()
 	var world: AlifeWorldContext = fixture()
 	var route: CaravanRoute = world.routes.find("a_to_b") as CaravanRoute
 	var home: AlifeSettlement = world.settlements.find("a") as AlifeSettlement
