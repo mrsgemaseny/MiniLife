@@ -55,6 +55,15 @@ func money(world: AlifeWorldContext) -> int:
 	return result
 
 func _ready() -> void:
+	var checked_indices: Dictionary = {}
+	for tick_index: int in range(3):
+		var checks: int = 0
+		for route_index: int in range(280):
+			if CaravanTick.checks_inactive_route(route_index, 280, tick_index):
+				checked_indices[route_index] = true
+				checks += 1
+		check(checks == CaravanTick.INACTIVE_ROUTE_CHECKS_PER_TICK, "Inactive caravan checks stay within per-tick budget")
+	check(checked_indices.size() == 280, "Every inactive route receives a turn within three ticks")
 	var no_crew_world: AlifeWorldContext = fixture()
 	no_crew_world.travel.background_enabled = true
 	for candidate: GlobalAgent in no_crew_world.agents.by_settlement("a"):

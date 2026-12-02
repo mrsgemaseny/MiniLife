@@ -1,8 +1,13 @@
 class_name CaravanTick
 extends RefCounted
 
+const INACTIVE_ROUTE_CHECKS_PER_TICK: int = 96
+
 func tick(world: AlifeWorldContext) -> void:
-	for route: CaravanRoute in world.routes.all():
+	var routes: Array = world.routes.all()
+	var route_count: int = routes.size()
+	for index: int in range(route_count):
+		var route: CaravanRoute = routes[index]
 		var home: AlifeSettlement = world.settlements.find(route.from_id) as AlifeSettlement
 		if home == null or home.status in [AlifeSettlement.Status.RAZED, AlifeSettlement.Status.RUINS]:
 			if route.active or route.paid_investment:
@@ -14,7 +19,8 @@ func tick(world: AlifeWorldContext) -> void:
 				if resting_merchant == null or not resting_merchant.alive:
 					CaravanEventGenerator.fail(world, route, "merchant_lost")
 					continue
-			CaravanRouteManager.dispatch(world, route)
+			if checks_inactive_route(index, route_count, world.tick_count):
+				CaravanRouteManager.dispatch(world, route)
 			continue
 		var merchant: GlobalAgent = world.agents.find(route.merchant_id) as GlobalAgent
 		if route.cargo.is_empty():
@@ -63,3 +69,9 @@ func tick(world: AlifeWorldContext) -> void:
 				CaravanEventGenerator.fail(world, route, "escort_separated")
 		elif world.simulated_hour - route.departure_hour > 96.0:
 			CaravanEventGenerator.fail(world, route, "route_blocked")
+
+static func checks_inactive_route(index: int, route_count: int, tick_count: int) -> bool:
+	if route_count <= INACTIVE_ROUTE_CHECKS_PER_TICK:
+		return true
+	var first: int = (tick_count * INACTIVE_ROUTE_CHECKS_PER_TICK) % route_count
+	return (index - first + route_count) % route_count < INACTIVE_ROUTE_CHECKS_PER_TICK
