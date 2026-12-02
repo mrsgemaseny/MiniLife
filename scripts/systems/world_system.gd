@@ -53,6 +53,8 @@ var _alife_seed_structures: Dictionary = {}
 var _draw_bounds: Rect2i
 var _story_patrol: Array[NPCBase] = []
 var _bridge_site_cache: Dictionary = {}
+var _village_quest_props: Dictionary = {}
+var _village_quest_prop_tiles: Dictionary = {}
 
 
 func _ready() -> void:
@@ -102,6 +104,10 @@ func _ready() -> void:
 	SignalBus.story_patrol_spawn_requested.connect(_on_story_patrol_spawn_requested)
 	SignalBus.bridge_site_queried.connect(_on_bridge_site_queried)
 	SignalBus.watchpost_site_queried.connect(_on_watchpost_site_queried)
+	SignalBus.village_tools_cache_site_queried.connect(_on_village_tools_cache_site_queried)
+	SignalBus.village_quest_prop_spawn_requested.connect(_on_village_quest_prop_spawn_requested)
+	SignalBus.village_quest_prop_remove_requested.connect(_on_village_quest_prop_remove_requested)
+	SignalBus.village_quest_props_clear_requested.connect(_clear_village_quest_props)
 
 func _exit_tree() -> void:
 	for job: ChunkTerrainJob in _terrain_jobs.values():
@@ -448,6 +454,9 @@ func get_tile(pos: Vector2i) -> TileState:
 		var pinfo: Dictionary = _chunk_pois[cpos]
 		if pinfo.get("tile_pos") == pos:
 			state.poi_id = str(pinfo.get("poi_id", ""))
+	if _village_quest_prop_tiles.has(key):
+		state.structure_id = "storage"
+		state.passable = false
 	return state
 
 func _on_bridge_site_queried(settlement_tile: Vector2i, result: Dictionary) -> void:
@@ -518,6 +527,82 @@ func _on_watchpost_site_queried(settlement_tile: Vector2i, result: Dictionary) -
 					result["wall"] = wall
 					result["torch"] = torch
 					return
+
+
+func _on_village_tools_cache_site_queried(settlement_tile: Vector2i, result: Dictionary) -> void:
+	var npcs: Array[Node] = get_tree().get_nodes_in_group("npc")
+	for radius: int in range(4, 13):
+		for dy: int in range(-radius, radius + 1):
+			for dx: int in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var tile: Vector2i = settlement_tile + Vector2i(dx, dy)
+				if not _loaded_chunks.has(Config.tile_to_chunk(tile)):
+					continue
+				var state: TileState = get_tile(tile)
+				if not state.passable or not state.structure_id.is_empty() or not state.resource_id.is_empty() or not _terrain.get_resource_node_at(tile).is_empty():
+					continue
+				var occupied: bool = false
+				for npc: Node in npcs:
+					if npc is Node2D and Config.tile_distance(Config.iso_to_world((npc as Node2D).global_position), tile) <= 1:
+						occupied = true
+						break
+				if not occupied:
+					result["tile"] = tile
+					return
+
+
+func _on_village_quest_prop_spawn_requested(quest_id: String, prop_id: String, tile: Vector2i) -> void:
+	if prop_id != "tools_cache" or quest_id.is_empty() or not WorldLayout.contains_tile(tile):
+		return
+	var current: Dictionary = _village_quest_props.get(quest_id, {})
+	if not current.is_empty() and current.get("tile") != tile:
+		_on_village_quest_prop_remove_requested(quest_id)
+		current = {}
+	var key: String = Config.vec2i_to_key(tile)
+	if _village_quest_prop_tiles.has(key) and _village_quest_prop_tiles[key] != quest_id:
+		return
+	_village_quest_prop_tiles[key] = quest_id
+	var existing: StructureEntity = current.get("node") as StructureEntity
+	if is_instance_valid(existing) and not existing.is_queued_for_deletion():
+		return
+	var chunk: Vector2i = Config.tile_to_chunk(tile)
+	if not _loaded_chunks.has(chunk):
+		_village_quest_props[quest_id] = {"tile": tile, "node": null}
+		return
+	_remove_resource_node_at(tile)
+	var cache: StructureEntity = StructureEntity.new()
+	cache.structure_id = "storage"
+	cache.tile_pos = tile
+	cache.is_player_built = false
+	cache.set_meta("village_quest_id", quest_id)
+	cache.global_position = Config.world_to_iso(tile)
+	(_loaded_chunks[chunk] as Node2D).add_child(cache)
+	_village_quest_props[quest_id] = {"tile": tile, "node": cache}
+	queue_redraw()
+
+
+func _on_village_quest_prop_remove_requested(quest_id: String) -> void:
+	var entry: Dictionary = _village_quest_props.get(quest_id, {})
+	if entry.is_empty():
+		return
+	_village_quest_prop_tiles.erase(Config.vec2i_to_key(entry["tile"]))
+	var node: StructureEntity = entry.get("node") as StructureEntity
+	if is_instance_valid(node):
+		node.queue_free()
+	_village_quest_props.erase(quest_id)
+	queue_redraw()
+
+
+func _clear_village_quest_props() -> void:
+	for id: Variant in _village_quest_props.keys():
+		var entry: Dictionary = _village_quest_props[id]
+		var node: StructureEntity = entry.get("node") as StructureEntity
+		if is_instance_valid(node):
+			node.queue_free()
+	_village_quest_props.clear()
+	_village_quest_prop_tiles.clear()
+	queue_redraw()
 
 
 func get_fog_state(pos: Vector2i) -> FogState:
@@ -693,6 +778,7 @@ func _setup_runtime_tilesets() -> void:
 
 func _on_game_started(world_seed: int, _slot: String, is_new: bool) -> void:
 	_clear_story_patrol()
+	_clear_village_quest_props()
 	_bridge_site_cache.clear()
 	_unload_all_chunks()
 	_biome_cache.clear()
@@ -900,6 +986,8 @@ func _load_chunk(cpos: Vector2i) -> void:
 				continue
 			get_biome_cached(tpos)
 			var tkey: String = Config.vec2i_to_key(tpos)
+			if _village_quest_prop_tiles.has(tkey):
+				continue
 			if harvested.has(tkey):
 				var h_entry: Dictionary = harvested[tkey]
 				var stage: String = str(h_entry.get("stage", "depleted"))
@@ -1336,6 +1424,7 @@ func get_generator_version() -> int:
 
 func load_save_data(w: Dictionary) -> void:
 	# A slot switch must discard departing entities without writing to the new slot.
+	_clear_village_quest_props()
 	_unload_all_chunks()
 	_resource_nodes_by_tile.clear()
 	if _ground_loot != null:

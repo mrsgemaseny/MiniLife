@@ -17,6 +17,7 @@ func _on_game_started(_seed: int, _slot: String, is_new: bool) -> void:
 	if not is_new:
 		return
 	_active_quests.clear()
+	SignalBus.village_quest_props_clear_requested.emit()
 	_completed_quests.clear()
 	_failed_quests.clear()
 	_start_initial_quest()
@@ -36,7 +37,8 @@ func _connect_signals() -> void:
 	SignalBus.village_quest_offers_queried.connect(_on_village_quest_offers_queried)
 	SignalBus.village_quest_start_requested.connect(_on_village_quest_start_requested)
 	SignalBus.village_resident_spoken_to.connect(_on_village_resident_spoken_to)
-	SignalBus.structure_interacted.connect(_on_structure_interacted)
+	SignalBus.village_quest_prop_interacted.connect(_on_village_quest_prop_interacted)
+	SignalBus.chunk_loaded.connect(_on_chunk_loaded)
 	SignalBus.village_quest_action_performed.connect(_on_village_quest_action_performed)
 	SignalBus.bridge_plank_placed.connect(_on_bridge_plank_placed)
 	SignalBus.hour_passed.connect(_on_hour_passed)
@@ -105,6 +107,11 @@ func start_village_quest(template_id: String, settlement_id: String) -> bool:
 		SignalBus.watchpost_site_queried.emit(settlement["tile"], watchpost)
 		if watchpost.is_empty():
 			return false
+	var tools_cache: Dictionary = {}
+	if template_id == "q_village_missing_tools_23":
+		SignalBus.village_tools_cache_site_queried.emit(settlement["tile"], tools_cache)
+		if not tools_cache.has("tile"):
+			return false
 	var action_text: String = str(template.get("action", ""))
 	var count: int = maxi(1, int(objective.get("count", 1)))
 	var target_settlement: String = "соседнего поселения"
@@ -132,8 +139,12 @@ func start_village_quest(template_id: String, settlement_id: String) -> bool:
 		quest_state["watchpost_torch"] = Config.vec2i_to_key(watchpost["torch"])
 		quest_state["description"] += " Стена: (%d, %d). Факел: (%d, %d)." % [watchpost["wall"].x, watchpost["wall"].y, watchpost["torch"].x, watchpost["torch"].y]
 	if template_id == "q_village_missing_tools_23":
-		quest_state["description"] += " Поговорите с двумя разными жителями и осмотрите деревенский склад."
+		var cache_tile: Vector2i = tools_cache["tile"]
+		quest_state["tools_cache_tile"] = Config.vec2i_to_key(cache_tile)
+		quest_state["description"] += " Поговорите с двумя разными жителями и осмотрите ящик с инструментами (%d, %d)." % [cache_tile.x, cache_tile.y]
 	_active_quests[quest_id] = quest_state
+	if not tools_cache.is_empty():
+		SignalBus.village_quest_prop_spawn_requested.emit(quest_id, "tools_cache", tools_cache["tile"])
 	SignalBus.quest_started.emit(quest_id)
 	_emit_snapshot()
 	SignalBus.notification_posted.emit("Новое поручение: " + title)
@@ -195,6 +206,15 @@ func _on_village_quest_offers_queried(settlement_id: String, result: Dictionary)
 			SignalBus.watchpost_site_queried.emit(watchpost_settlement["tile"], watchpost)
 			if watchpost.is_empty():
 				continue
+		if template_id == "q_village_missing_tools_23":
+			var tools_settlement: Dictionary = {}
+			SignalBus.village_quest_settlement_queried.emit(settlement_id, tools_settlement)
+			if not tools_settlement.has("tile"):
+				continue
+			var tools_site: Dictionary = {}
+			SignalBus.village_tools_cache_site_queried.emit(tools_settlement["tile"], tools_site)
+			if not tools_site.has("tile"):
+				continue
 		offers.append({"id": template_id, "title": str(template.get("hook", template_id))})
 	result["offers"] = offers
 	result["turn_ins"] = turn_ins
@@ -226,21 +246,38 @@ func _on_village_resident_spoken_to(settlement_id: String, resident_uid: String)
 	SignalBus.notification_posted.emit("Опрос работников: %d/2." % mini(witnesses.size(), 2))
 	_try_finish_tools_investigation(tools_id)
 
-func _on_structure_interacted(structure_id: String, tile_pos: Vector2i, actor: Node) -> void:
-	if structure_id != "storage" or actor == null or not actor.is_in_group("player"):
+func _on_village_quest_prop_interacted(quest_id: String, actor: Node) -> void:
+	if actor == null or not actor.is_in_group("player") or not _active_quests.has(quest_id):
 		return
+	var state: Dictionary = _active_quests[quest_id]
+	if str(state.get("template_id", "")) != "q_village_missing_tools_23" or bool(state.get("storage_checked", false)):
+		return
+	state["storage_checked"] = true
+	_active_quests[quest_id] = state
+	SignalBus.notification_posted.emit("Ящик проверен. Сопоставьте находку с показаниями работников.")
+	_try_finish_tools_investigation(quest_id)
+
+func _on_chunk_loaded(chunk: Vector2i) -> void:
 	for quest_id: Variant in _active_quests.keys():
 		var state: Dictionary = _active_quests[quest_id]
-		if str(state.get("template_id", "")) != "q_village_missing_tools_23" or bool(state.get("storage_checked", false)):
+		if str(state.get("template_id", "")) != "q_village_missing_tools_23":
 			continue
-		var settlement: Dictionary = {}
-		SignalBus.village_quest_settlement_queried.emit(str(state.get("settlement_id", "")), settlement)
-		if not settlement.has("tile") or Config.tile_distance(tile_pos, settlement["tile"]) > 40:
-			continue
-		state["storage_checked"] = true
-		_active_quests[quest_id] = state
-		SignalBus.notification_posted.emit("Склад проверен. Сопоставьте находку с показаниями работников.")
-		_try_finish_tools_investigation(str(quest_id))
+		if not state.has("tools_cache_tile"):
+			var settlement: Dictionary = {}
+			SignalBus.village_quest_settlement_queried.emit(str(state.get("settlement_id", "")), settlement)
+			if not settlement.has("tile") or Config.tile_distance(settlement["tile"], Config.chunk_origin(chunk)) > 40:
+				continue
+			var site: Dictionary = {}
+			SignalBus.village_tools_cache_site_queried.emit(settlement["tile"], site)
+			if not site.has("tile"):
+				continue
+			state["tools_cache_tile"] = Config.vec2i_to_key(site["tile"])
+			_active_quests[quest_id] = state
+			SignalBus.village_quest_prop_spawn_requested.emit(str(quest_id), "tools_cache", site["tile"])
+			_emit_snapshot()
+		var tile: Vector2i = Config.key_to_vec2i(str(state.get("tools_cache_tile", "")))
+		if Config.tile_to_chunk(tile) == chunk:
+			SignalBus.village_quest_prop_spawn_requested.emit(str(quest_id), "tools_cache", tile)
 
 func _try_finish_tools_investigation(quest_id: String) -> void:
 	var state: Dictionary = _active_quests[quest_id]
@@ -381,6 +418,8 @@ func _complete_village_quest(quest_id: String, state: Dictionary) -> void:
 			inventory.add_silver(int(match_number.get_string()))
 	_active_quests.erase(quest_id)
 	_completed_quests[quest_id] = state
+	if str(state.get("template_id", "")) == "q_village_missing_tools_23":
+		SignalBus.village_quest_prop_remove_requested.emit(quest_id)
 	SignalBus.quest_completed.emit(quest_id)
 	SignalBus.local_rep_change_requested.emit(str(state["settlement_id"]), 5, "quest_" + quest_id)
 	_emit_snapshot()
@@ -400,6 +439,8 @@ func fail_quest(quest_id: String, reason: String = "timeout") -> void:
 		SignalBus.local_rep_change_requested.emit(str(state["settlement_id"]), -5, "quest_failed_" + quest_id)
 	_active_quests.erase(quest_id)
 	_failed_quests[quest_id] = state
+	if str(state.get("template_id", "")) == "q_village_missing_tools_23":
+		SignalBus.village_quest_prop_remove_requested.emit(quest_id)
 	var def: Dictionary = _quests_defs.get(quest_id, {})
 	var fail_cons: Dictionary = def.get("fail_consequence", {})
 	var rep_pen: int = int(fail_cons.get("rep_delta", 0))
@@ -533,6 +574,12 @@ func _on_save_data_loaded(bundle: Dictionary) -> void:
 	_active_quests = q.get("active", {}).duplicate(true)
 	_completed_quests = q.get("completed", {}).duplicate(true)
 	_failed_quests = q.get("failed", {}).duplicate(true)
+	SignalBus.village_quest_props_clear_requested.emit()
+	for quest_id: Variant in _active_quests.keys():
+		var state: Dictionary = _active_quests[quest_id]
+		if str(state.get("template_id", "")) != "q_village_missing_tools_23" or not state.has("tools_cache_tile"):
+			continue
+		SignalBus.village_quest_prop_spawn_requested.emit(str(quest_id), "tools_cache", Config.key_to_vec2i(str(state["tools_cache_tile"])))
 	if not w.has("quests"):
 		_start_initial_quest()
 	_emit_snapshot()

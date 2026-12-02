@@ -554,6 +554,10 @@ func interact(actor: Node) -> void:
 		"research_table":
 			SignalBus.research_table_opened.emit()
 		"storage":
+			if has_meta("village_quest_id"):
+				if actor != null and actor.is_in_group("player"):
+					SignalBus.village_quest_prop_interacted.emit(str(get_meta("village_quest_id")), actor)
+				return
 			if actor != null and actor.is_in_group("player"):
 				SignalBus.structure_interacted.emit(structure_id, tile_pos, actor)
 			SignalBus.storage_container_opened.emit("chest_" + Config.vec2i_to_key(tile_pos), tile_pos)
