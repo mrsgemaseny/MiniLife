@@ -81,7 +81,7 @@ func _ready() -> void:
 
 	_setup_collision(passable)
 	var h_px: float = float(_def.get("height_px", 18.0))
-	if structure_id in ["floor", "stone_floor"] or (passable and h_px <= 6.0):
+	if structure_id in ["floor", "stone_floor"] or (passable and h_px <= 6.0 and not _def.has("trap")):
 		z_as_relative = false
 		z_index = -1
 	if _def.has("trap"):
@@ -132,7 +132,7 @@ func _process(delta: float) -> void:
 
 
 static var _structure_tex_cache: Dictionary = {}
-const TOPDOWN_TEXTURES: Array[String] = ["chest", "storage", "bed", "forge", "workbench", "furnace", "alchemy_station", "research_table", "iron_vault", "ore_smelter", "water_collector", "campfire", "well", "door", "wood_door"]
+const TOPDOWN_TEXTURES: Array[String] = ["chest", "storage", "bed", "forge", "workbench", "furnace", "alchemy_station", "research_table", "iron_vault", "ore_smelter", "water_collector", "campfire", "well", "spike_trap", "pit_trap", "door", "wood_door"]
 
 
 static func _sprite_rect(struct_id: String, texture: Texture2D) -> Rect2:

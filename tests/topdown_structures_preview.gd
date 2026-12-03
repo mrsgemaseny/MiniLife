@@ -15,7 +15,7 @@ func _capture() -> void:
 	GameManager.set_day_and_hour(1, 12.0)
 	var world: WorldSystem = main.get_node("World") as WorldSystem
 	var center: Vector2i = WorldLayout.start_tile()
-	var ids: Array[String] = ["storage", "bed", "forge", "workbench", "furnace", "alchemy_station", "research_table", "iron_vault", "ore_smelter", "water_collector", "campfire", "well"]
+	var ids: Array[String] = ["storage", "bed", "forge", "workbench", "furnace", "alchemy_station", "research_table", "iron_vault", "ore_smelter", "water_collector", "campfire", "well", "spike_trap", "pit_trap"]
 	for index: int in range(ids.size()):
 		var structure := StructureEntity.new()
 		structure.structure_id = ids[index]
@@ -23,6 +23,8 @@ func _capture() -> void:
 		structure.is_player_built = false
 		structure.global_position = Config.world_to_iso(structure.tile_pos)
 		world.add_child(structure)
+		if ids[index] in ["spike_trap", "pit_trap"]:
+			assert(structure.z_index == 0, "Trap must render above ground")
 		if StructureEntity._get_structure_tex(ids[index]) == null:
 			push_error("Missing top-down sprite: " + ids[index])
 			get_tree().quit(1)
