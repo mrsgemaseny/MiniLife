@@ -286,6 +286,8 @@ func _draw() -> void:
 					_draw_authored_water(tpos, base_polygon, base_color)
 				elif base_token in ["brick", "stone_wall", "wood_wall", "pillar"]:
 					_draw_authored_wall(tpos, base_token)
+				elif base_token == "door":
+					_draw_authored_door(tpos)
 				else:
 					IsoMath.draw_quad(self, base_polygon, base_color)
 					if base_token in ["wood_floor", "stone_floor"]:
@@ -393,6 +395,25 @@ func _draw_authored_wall(tile: Vector2i, token: String) -> void:
 		"stone_wall": tint = Color("aaa8a2")
 		"pillar": tint = Color("87827a")
 	SettlementMaterials.draw_ground(self, tile, material, 4, tint)
+
+
+func _draw_authored_door(tile: Vector2i) -> void:
+	var center: Vector2 = Config.world_to_iso(tile)
+	var north: String = _base_overlay.token_at(tile + Vector2i.UP)
+	var south: String = _base_overlay.token_at(tile + Vector2i.DOWN)
+	var east: String = _base_overlay.token_at(tile + Vector2i.RIGHT)
+	var west: String = _base_overlay.token_at(tile + Vector2i.LEFT)
+	var vertical: bool = north in WorldBaseOverlay.SOLID_TOKENS or south in WorldBaseOverlay.SOLID_TOKENS
+	if east in WorldBaseOverlay.SOLID_TOKENS or west in WorldBaseOverlay.SOLID_TOKENS:
+		vertical = false
+	var texture: Texture2D = StructureEntity._get_structure_tex("door")
+	draw_set_transform(center, PI * 0.5 if vertical else 0.0)
+	draw_rect(Rect2(-24.0, -13.0, 48.0, 26.0), Color("4c3b2f"))
+	if texture != null:
+		draw_texture_rect(texture, Rect2(-30.0, -15.0, 60.0, 30.0), false)
+	else:
+		draw_rect(Rect2(-21.0, -10.0, 42.0, 20.0), _base_token_color("door"))
+	draw_set_transform(Vector2.ZERO)
 
 
 func _draw_authored_floor_detail(center: Vector2, tile: Vector2i, token: String, color: Color) -> void:

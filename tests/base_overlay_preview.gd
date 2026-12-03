@@ -39,6 +39,10 @@ func _capture() -> void:
 			break
 	print("BASE_PREVIEW_SITE ", center, " source=", (placement["template"] as PackedBaseTemplate).source_path,
 		" offset=", placement["offset"], " center_token=", world._base_overlay.token_at(center))
+	if world._base_overlay.token_at(center) != "door" or StructureEntity._get_structure_tex("door") == null:
+		push_error("Authored base door or its top-down sprite is missing")
+		get_tree().quit(1)
+		return
 	var landing: Vector2i = center
 	for radius: int in range(0, 21):
 		for y: int in range(-radius, radius + 1):

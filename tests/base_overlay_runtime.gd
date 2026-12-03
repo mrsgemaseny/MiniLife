@@ -30,17 +30,22 @@ func _run() -> void:
 		return
 	var template: PackedBaseTemplate = placement["template"]
 	var wall: Vector2i = Vector2i(-1, -1)
+	var door: Vector2i = Vector2i(-1, -1)
 	for y: int in range(template.bounds.position.y, template.bounds.end.y):
 		for x: int in range(template.bounds.position.x, template.bounds.end.x):
 			var local := Vector2i(x, y)
-			if template.block_at(local) in ["stone_wall", "wood_wall", "brick", "pillar"]:
+			if template.block_at(local) == "door":
+				door = local
+			if wall.x < 0 and template.block_at(local) in ["stone_wall", "wood_wall", "brick", "pillar"]:
 				wall = local
-				break
-		if wall.x >= 0:
-			break
 	if wall.x < 0:
 		_fail("village base has no wall")
 		return
+	if door.x >= 0:
+		var door_tile: Vector2i = cell * GlobalLandscapeMap.CELL_TILES + (placement["offset"] as Vector2i) + door
+		if world.get_tile(door_tile).tile_id != "door" or StructureEntity._get_structure_tex("door") == null:
+			_fail("authored door lacks a passable tile or top-down texture")
+			return
 	var tile: Vector2i = cell * GlobalLandscapeMap.CELL_TILES + (placement["offset"] as Vector2i) + wall
 	var state: WorldSystem.TileState = world.get_tile(tile)
 	if state.structure_id != "wall" or state.passable or state.tile_id != template.block_at(wall):
