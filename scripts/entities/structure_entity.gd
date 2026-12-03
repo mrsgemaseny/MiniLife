@@ -132,6 +132,21 @@ func _process(delta: float) -> void:
 
 
 static var _structure_tex_cache: Dictionary = {}
+const TOPDOWN_TEXTURES: Array[String] = ["chest", "storage", "bed", "forge", "workbench", "furnace", "alchemy_station", "research_table", "iron_vault", "ore_smelter", "water_collector", "campfire", "door", "wood_door"]
+
+
+static func _sprite_rect(struct_id: String, texture: Texture2D) -> Rect2:
+	var width: float = 58.0
+	if struct_id == "bed": width = 60.0
+	elif struct_id in ["chest", "storage", "iron_vault"]: width = 52.0
+	elif struct_id == "campfire": width = 54.0
+	elif struct_id == "water_collector": width = 46.0
+	elif struct_id == "torch": width = 48.0
+	if struct_id in TOPDOWN_TEXTURES:
+		width = 68.0 if struct_id != "bed" else 60.0
+	var height: float = texture.get_height() * width / texture.get_width()
+	var top: float = -height * 0.5 if struct_id in TOPDOWN_TEXTURES else 10.0 - height
+	return Rect2(-width * 0.5, top, width, height)
 
 static func _get_structure_tex(struct_id: String) -> Texture2D:
 	if _structure_tex_cache.has(struct_id):
@@ -139,14 +154,12 @@ static func _get_structure_tex(struct_id: String) -> Texture2D:
 	var mapped_name: String = struct_id
 	if struct_id == "wall":
 		mapped_name = "stone_wall"
-	elif struct_id == "door":
-		mapped_name = "wood_door"
+	elif struct_id in ["door", "wood_door"]:
+		mapped_name = "door"
 	elif struct_id == "storage":
 		mapped_name = "chest"
-	elif struct_id == "forge":
-		mapped_name = "furnace"
 	
-	var path: String = "res://assets/sprites/structures/" + mapped_name + ".png"
+	var path: String = "res://assets/sprites/structures/" + ("topdown/" if struct_id in TOPDOWN_TEXTURES else "") + mapped_name + ".png"
 	if struct_id == "torch":
 		path = "res://assets/sprites/items/torch.png"
 	var tex: Texture2D = null
@@ -157,6 +170,9 @@ static func _get_structure_tex(struct_id: String) -> Texture2D:
 		if FileAccess.file_exists(global_p):
 			var img: Image = Image.load_from_file(global_p)
 			if img != null:
+				if struct_id in TOPDOWN_TEXTURES and maxi(img.get_width(), img.get_height()) > 256:
+					var factor: float = 256.0 / float(maxi(img.get_width(), img.get_height()))
+					img.resize(maxi(1, roundi(img.get_width() * factor)), maxi(1, roundi(img.get_height() * factor)), Image.INTERPOLATE_LANCZOS)
 				tex = ImageTexture.create_from_image(img)
 	if tex != null:
 		_structure_tex_cache[struct_id] = tex
@@ -195,40 +211,16 @@ func _draw() -> void:
 			draw_circle(Vector2(0.0, -2.0), 42.0 + halo_pulse, Color(1.0, 0.56, 0.14, 0.11))
 			draw_circle(Vector2(0.0, -2.0), 24.0 + halo_pulse * 0.5, Color(1.0, 0.65, 0.20, 0.18))
 		
-		var tw: float = float(stex.get_width())
-		var th: float = float(stex.get_height())
-		var target_w: float = 58.0
-		if structure_id == "workbench" or structure_id == "research_table" or structure_id == "alchemy_station":
-			target_w = 58.0
-		elif structure_id == "bed":
-			target_w = 60.0
-		elif structure_id == "stone_floor":
-			target_w = 64.0
-		elif structure_id == "chest" or structure_id == "storage" or structure_id == "iron_vault":
-			target_w = 52.0
-		elif structure_id == "wood_wall" or structure_id == "stone_wall" or structure_id == "door" or structure_id == "wood_door":
-			target_w = 60.0
-		elif structure_id == "campfire":
-			target_w = 54.0
-		elif structure_id == "water_collector":
-			target_w = 46.0
-		elif structure_id == "torch":
-			target_w = 48.0
-		
-		var scale_f: float = target_w / tw
-		var target_h: float = th * scale_f
-		var rx: float = -target_w * 0.5
-		var ry: float = 10.0 - target_h
-		
-		draw_texture_rect(stex, Rect2(rx, ry, target_w, target_h), false, mod_col)
+		var sprite_rect: Rect2 = _sprite_rect(structure_id, stex)
+		draw_texture_rect(stex, sprite_rect, false, mod_col)
 		if structure_id == "storage" and str(get_meta("village_quest_prop_id", "")) == "cart_mark":
-			var tag := Rect2(-7.0, -18.0, 14.0, 10.0)
+			var tag := Rect2(-7.0, -5.0, 14.0, 10.0)
 			draw_rect(tag, Color("d9c394"))
 			draw_rect(tag, Color("65452e"), false, 1.0)
-			draw_line(Vector2(-4.0, -15.0), Vector2(3.0, -12.0), Color("75482e"), 1.0)
+			draw_line(Vector2(-4.0, -2.0), Vector2(3.0, 1.0), Color("75482e"), 1.0)
 		if structure_id == "torch":
 			var flame_phase: float = sin(Time.get_ticks_msec() * 0.015)
-			var flame_pt: Vector2 = Vector2(0.0, ry + 6.0)
+			var flame_pt: Vector2 = Vector2(0.0, sprite_rect.position.y + 6.0)
 			draw_circle(flame_pt, 5.5 + flame_phase * 0.9, Color(1.0, 0.85, 0.30, 0.95))
 			draw_circle(flame_pt + Vector2(0.0, -2.5), 3.4 + flame_phase * 0.6, Color(1.0, 0.45, 0.12, 0.90))
 			draw_circle(flame_pt + Vector2(0.0, -4.5), 1.6, Color(1.0, 0.95, 0.70, 0.95))
@@ -357,32 +349,13 @@ func dismantle_hit_test(world_point: Vector2) -> bool:
 func interaction_hit_test(world_point: Vector2) -> bool:
 	var point: Vector2 = to_local(world_point)
 	if is_wall_segment():
-		var mask: int = wall_connections if wall_connections != 0 else 5
-		for i in range(4):
-			if (mask & (1 << i)) == 0:
-				continue
-			var end: Vector2 = Config.world_to_iso(WALL_DIRECTIONS[i]) * 0.5
-			var side: Vector2 = Vector2(-end.y,end.x).normalized() * 3.5
-			var hull: PackedVector2Array = PackedVector2Array()
-			for p: Vector2 in [-side,end-side,end+side,side]:
-				hull.append(p)
-				hull.append(p-Vector2(0,30))
-			if Geometry2D.is_point_in_polygon(point,Geometry2D.convex_hull(hull)):
-				return true
-		return false
+		return Rect2(-Vector2(Config.HALF_TILE), Vector2(Config.TILE_SIZE)).has_point(point)
 	if structure_id in ["floor","stone_floor"]:
 		return Geometry2D.is_point_in_polygon(point,IsoMath.cell_polygon(Vector2.ZERO))
 	var texture: Texture2D = _get_structure_tex(structure_id)
 	if texture == null:
 		return Rect2(-24,-maxf(24,float(_def.get("height_px",24))),48,40).has_point(point)
-	var width: float = 58.0
-	if structure_id == "bed": width = 60.0
-	elif structure_id in ["chest","storage","iron_vault"]: width = 52.0
-	elif structure_id == "campfire": width = 54.0
-	elif structure_id == "water_collector": width = 46.0
-	elif structure_id == "torch": width = 48.0
-	var height: float = texture.get_height() * width / texture.get_width()
-	var rect: Rect2 = Rect2(-width/2,10-height,width,height)
+	var rect: Rect2 = _sprite_rect(structure_id, texture)
 	if not rect.has_point(point):
 		return false
 	var key: int = texture.get_instance_id()
@@ -397,37 +370,61 @@ func interaction_hit_test(world_point: Vector2) -> bool:
 func _draw_connected_wall() -> void:
 	var wooden: bool = structure_id.contains("wood") or structure_id == "door"
 	var color: Color = Color("7c6241") if wooden else Color("77796e")
-	var height: float = 30.0
 	var mask: int = wall_connections
 	if mask == 0:
 		mask = 5
+	if structure_id in ["door", "wood_door"]:
+		_draw_topdown_door(mask, color)
+		return
+	var face: Color = color.lightened(0.18)
+	var half_width: float = 13.0
+	var center := Rect2(-half_width, -half_width, half_width * 2.0, half_width * 2.0)
 	for i in range(4):
 		if (mask & (1 << i)) == 0:
 			continue
 		var endpoint: Vector2 = Config.world_to_iso(WALL_DIRECTIONS[i]) * 0.5
-		var along: Vector2 = endpoint.normalized()
-		var thickness: Vector2 = Vector2(-along.y, along.x) * 3.5
-		var a: Vector2 = -thickness
-		var b: Vector2 = endpoint - thickness
-		var c: Vector2 = endpoint + thickness
-		var d: Vector2 = thickness
-		var lift: Vector2 = Vector2(0, -height)
-		var door: bool = structure_id in ["door", "wood_door"]
-		if door and is_door_open:
-			# Open doorway keeps its lintel; collision is controlled by the door state.
-			draw_line(a + lift, b + lift, color, 5.0, true)
-			continue
-		draw_colored_polygon(PackedVector2Array([d,c,c+lift,d+lift]), color.darkened(0.25))
-		draw_colored_polygon(PackedVector2Array([a,b,b+lift,a+lift]), color.darkened(0.08))
-		draw_colored_polygon(PackedVector2Array([a+lift,b+lift,c+lift,d+lift]), color.lightened(0.18))
-		draw_line(d, c, Color("33362f"), 1.0, true)
-		if wooden:
-			for t: float in [0.25, 0.6, 0.9]:
-				var p: Vector2 = d.lerp(c, t)
-				draw_line(p, p+lift, color.darkened(0.4), 1.0, true)
+		var strip: Rect2 = Rect2(Vector2(minf(0.0, endpoint.x) - half_width, minf(0.0, endpoint.y) - half_width),
+			Vector2(absf(endpoint.x) + half_width * 2.0, absf(endpoint.y) + half_width * 2.0))
+		draw_rect(strip, face)
+	draw_rect(center, face)
+	var horizontal: bool = (mask & 5) != 0
+	var vertical: bool = (mask & 10) != 0
+	var x_start: float = -24.0 if (mask & 4) != 0 else -half_width
+	var x_end: float = 24.0 if (mask & 1) != 0 else half_width
+	var y_start: float = -24.0 if (mask & 8) != 0 else -half_width
+	var y_end: float = 24.0 if (mask & 2) != 0 else half_width
+	if wooden:
+		if horizontal:
+			for offset: float in [-8.0, 8.0]:
+				draw_line(Vector2(x_start, offset), Vector2(x_end, offset), color.darkened(0.12), 1.0)
+		if vertical:
+			for offset: float in [-8.0, 8.0]:
+				draw_line(Vector2(offset, y_start), Vector2(offset, y_end), color.darkened(0.12), 1.0)
+	else:
+		if horizontal:
+			draw_line(Vector2(x_start, 0.0), Vector2(x_end, 0.0), color.darkened(0.14), 1.0)
+			draw_line(Vector2(0.0, -12.0), Vector2(0.0, 12.0), color.darkened(0.14), 1.0)
+		if vertical:
+			draw_line(Vector2(0.0, y_start), Vector2(0.0, y_end), color.darkened(0.14), 1.0)
+			draw_line(Vector2(-12.0, 0.0), Vector2(12.0, 0.0), color.darkened(0.14), 1.0)
+
+
+func _draw_topdown_door(mask: int, color: Color) -> void:
+	var vertical: bool = (mask & 10) != 0 and (mask & 5) == 0
+	draw_set_transform(Vector2.ZERO, PI * 0.5 if vertical else 0.0)
+	var frame := Rect2(-24.0, -13.0, 48.0, 26.0)
+	draw_rect(frame, color.darkened(0.42))
+	if is_door_open:
+		draw_rect(Rect2(-22.0, -9.0, 44.0, 18.0), Color("4f483d"))
+		for x: float in [-21.0, 18.0]:
+			draw_rect(Rect2(x, -12.0, 3.0, 24.0), color.lightened(0.2))
+	else:
+		var texture: Texture2D = _get_structure_tex(structure_id)
+		if texture != null:
+			draw_texture_rect(texture, Rect2(-30.0, -15.0, 60.0, 30.0), false)
 		else:
-			for h: float in [10.0, 20.0]:
-				draw_line(d-Vector2(0,h), c-Vector2(0,h), color.darkened(0.4), 1.0, true)
+			draw_rect(frame.grow(-3.0), color.lightened(0.22))
+	draw_set_transform(Vector2.ZERO)
 
 func _draw_construction_overlay() -> void:
 	for p in _build_particles:
