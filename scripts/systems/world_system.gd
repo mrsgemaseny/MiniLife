@@ -290,8 +290,7 @@ func _draw() -> void:
 					_draw_authored_door(tpos)
 				else:
 					IsoMath.draw_quad(self, base_polygon, base_color)
-					if base_token in ["wood_floor", "stone_floor"]:
-						_draw_authored_floor_detail(center, tpos, base_token, base_color)
+					_draw_authored_ground_texture(tpos, base_token)
 				continue
 			if _terrain.get_generator_version() >= TerrainGenerator.AUTHORED_ROADS_VERSION \
 					and _terrain.get_graph().is_road_at(Vector2(tpos) + Vector2(0.5, 0.5)):
@@ -416,22 +415,24 @@ func _draw_authored_door(tile: Vector2i) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-func _draw_authored_floor_detail(center: Vector2, tile: Vector2i, token: String, color: Color) -> void:
-	# Keep seams inside the tile so adjacent floors read as one surface.
-	var half_w: float = float(Config.HALF_TILE.x)
-	var half_h: float = float(Config.HALF_TILE.y)
-	var seam: Color = color.darkened(0.20)
-	seam.a = 0.28 if token == "wood_floor" else 0.20
-	var highlight: Color = color.lightened(0.15)
-	highlight.a = 0.22
-	for row: int in range(1, 4):
-		var y: float = center.y - half_h + float(row) * half_h * 0.5
-		draw_line(Vector2(center.x - half_w + 2.0, y), Vector2(center.x + half_w - 2.0, y), seam, 1.0, true)
-		if token == "wood_floor":
-			draw_line(Vector2(center.x - half_w + 3.0, y + 2.0), Vector2(center.x + half_w - 3.0, y + 2.0), highlight, 1.0, true)
-		var offset: int = posmod(tile.x * 17 + tile.y * 11 + row * 19, 24) - 12
-		var joint_x: float = center.x + float(offset)
-		draw_line(Vector2(joint_x, y - half_h * 0.5 + 2.0), Vector2(joint_x, y - 2.0), seam, 1.0, true)
+func _draw_authored_ground_texture(tile: Vector2i, token: String) -> void:
+	var material: int = -1
+	var opacity: float = 0.0
+	match token:
+		"wood_floor":
+			material = SettlementMaterials.Kind.OAK
+			opacity = 0.50
+		"stone_floor":
+			material = SettlementMaterials.Kind.FLAGSTONE
+			opacity = 0.38
+		"dirt":
+			material = SettlementMaterials.Kind.GRAVEL
+			opacity = 0.27
+		"wheat":
+			material = SettlementMaterials.Kind.DRY_MEADOW
+			opacity = 0.30
+	if material >= 0:
+		SettlementMaterials.draw_ground(self, tile, material, 1, Color(1.0, 1.0, 1.0, opacity))
 
 
 func _draw_authored_water(tile: Vector2i, polygon: PackedVector2Array, water: Color) -> void:
