@@ -221,6 +221,11 @@ func _draw() -> void:
 		var ry: float = 10.0 - target_h
 		
 		draw_texture_rect(stex, Rect2(rx, ry, target_w, target_h), false, mod_col)
+		if structure_id == "storage" and str(get_meta("village_quest_prop_id", "")) == "cart_mark":
+			var tag := Rect2(-7.0, -18.0, 14.0, 10.0)
+			draw_rect(tag, Color("d9c394"))
+			draw_rect(tag, Color("65452e"), false, 1.0)
+			draw_line(Vector2(-4.0, -15.0), Vector2(3.0, -12.0), Color("75482e"), 1.0)
 		if structure_id == "torch":
 			var flame_phase: float = sin(Time.get_ticks_msec() * 0.015)
 			var flame_pt: Vector2 = Vector2(0.0, ry + 6.0)

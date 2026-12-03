@@ -570,6 +570,8 @@ func _on_village_tools_cache_site_queried(settlement_tile: Vector2i, result: Dic
 				var tile: Vector2i = settlement_tile + Vector2i(dx, dy)
 				if not _loaded_chunks.has(Config.tile_to_chunk(tile)):
 					continue
+				if _village_quest_prop_tiles.has(Config.vec2i_to_key(tile)):
+					continue
 				var state: TileState = get_tile(tile)
 				if not state.passable or not state.structure_id.is_empty() or not state.resource_id.is_empty() or not _terrain.get_resource_node_at(tile).is_empty():
 					continue
@@ -584,7 +586,7 @@ func _on_village_tools_cache_site_queried(settlement_tile: Vector2i, result: Dic
 
 
 func _on_village_quest_prop_spawn_requested(quest_id: String, prop_id: String, tile: Vector2i) -> void:
-	if prop_id != "tools_cache" or quest_id.is_empty() or not WorldLayout.contains_tile(tile):
+	if prop_id not in ["tools_cache", "cart_mark"] or quest_id.is_empty() or not WorldLayout.contains_tile(tile):
 		return
 	var current: Dictionary = _village_quest_props.get(quest_id, {})
 	if not current.is_empty() and current.get("tile") != tile:
@@ -607,6 +609,7 @@ func _on_village_quest_prop_spawn_requested(quest_id: String, prop_id: String, t
 	cache.tile_pos = tile
 	cache.is_player_built = false
 	cache.set_meta("village_quest_id", quest_id)
+	cache.set_meta("village_quest_prop_id", prop_id)
 	cache.global_position = Config.world_to_iso(tile)
 	(_loaded_chunks[chunk] as Node2D).add_child(cache)
 	_village_quest_props[quest_id] = {"tile": tile, "node": cache}

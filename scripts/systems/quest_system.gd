@@ -1,7 +1,7 @@
 class_name QuestSystem
 extends Node
 
-const SUPPORTED_VILLAGE_OFFERS: Array[String] = ["q_village_wood_01", "q_village_herbs_02", "q_village_fence_03", "q_village_water_05", "q_village_missing_tools_23", "q_village_bridge_24", "q_village_watchpost_26"]
+const SUPPORTED_VILLAGE_OFFERS: Array[String] = ["q_village_wood_01", "q_village_herbs_02", "q_village_fence_03", "q_village_tracks_04", "q_village_water_05", "q_village_missing_tools_23", "q_village_bridge_24", "q_village_watchpost_26"]
 
 var _quests_defs: Dictionary = {}
 var _active_quests: Dictionary = {} # quest_id -> Dictionary state
@@ -112,6 +112,11 @@ func start_village_quest(template_id: String, settlement_id: String) -> bool:
 		SignalBus.village_tools_cache_site_queried.emit(settlement["tile"], tools_cache)
 		if not tools_cache.has("tile"):
 			return false
+	var tracks_site: Dictionary = {}
+	if template_id == "q_village_tracks_04":
+		SignalBus.village_tools_cache_site_queried.emit(settlement["tile"], tracks_site)
+		if not tracks_site.has("tile"):
+			return false
 	var action_text: String = str(template.get("action", ""))
 	var count: int = maxi(1, int(objective.get("count", 1)))
 	var target_settlement: String = "соседнего поселения"
@@ -142,9 +147,15 @@ func start_village_quest(template_id: String, settlement_id: String) -> bool:
 		var cache_tile: Vector2i = tools_cache["tile"]
 		quest_state["tools_cache_tile"] = Config.vec2i_to_key(cache_tile)
 		quest_state["description"] += " Поговорите с двумя разными жителями и осмотрите ящик с инструментами (%d, %d)." % [cache_tile.x, cache_tile.y]
+	if template_id == "q_village_tracks_04":
+		var mark_tile: Vector2i = tracks_site["tile"]
+		quest_state["tracks_site_tile"] = Config.vec2i_to_key(mark_tile)
+		quest_state["description"] += " Осмотрите брошенный ящик у следов (%d, %d), затем вернитесь к старосте." % [mark_tile.x, mark_tile.y]
 	_active_quests[quest_id] = quest_state
 	if not tools_cache.is_empty():
 		SignalBus.village_quest_prop_spawn_requested.emit(quest_id, "tools_cache", tools_cache["tile"])
+	if not tracks_site.is_empty():
+		SignalBus.village_quest_prop_spawn_requested.emit(quest_id, "cart_mark", tracks_site["tile"])
 	SignalBus.quest_started.emit(quest_id)
 	_emit_snapshot()
 	SignalBus.notification_posted.emit("Новое поручение: " + title)
@@ -215,6 +226,15 @@ func _on_village_quest_offers_queried(settlement_id: String, result: Dictionary)
 			SignalBus.village_tools_cache_site_queried.emit(tools_settlement["tile"], tools_site)
 			if not tools_site.has("tile"):
 				continue
+		if template_id == "q_village_tracks_04":
+			var tracks_settlement: Dictionary = {}
+			SignalBus.village_quest_settlement_queried.emit(settlement_id, tracks_settlement)
+			if not tracks_settlement.has("tile"):
+				continue
+			var tracks_location: Dictionary = {}
+			SignalBus.village_tools_cache_site_queried.emit(tracks_settlement["tile"], tracks_location)
+			if not tracks_location.has("tile"):
+				continue
 		offers.append({"id": template_id, "title": str(template.get("hook", template_id))})
 	result["offers"] = offers
 	result["turn_ins"] = turn_ins
@@ -250,6 +270,11 @@ func _on_village_quest_prop_interacted(quest_id: String, actor: Node) -> void:
 	if actor == null or not actor.is_in_group("player") or not _active_quests.has(quest_id):
 		return
 	var state: Dictionary = _active_quests[quest_id]
+	if str(state.get("template_id", "")) == "q_village_tracks_04":
+		if int(state.get("progress", {}).get("current", 0)) == 0:
+			advance_quest(quest_id, 1)
+			SignalBus.notification_posted.emit("Тележная метка найдена. Покажите её старосте.")
+		return
 	if str(state.get("template_id", "")) != "q_village_missing_tools_23" or bool(state.get("storage_checked", false)):
 		return
 	state["storage_checked"] = true
@@ -260,9 +285,12 @@ func _on_village_quest_prop_interacted(quest_id: String, actor: Node) -> void:
 func _on_chunk_loaded(chunk: Vector2i) -> void:
 	for quest_id: Variant in _active_quests.keys():
 		var state: Dictionary = _active_quests[quest_id]
-		if str(state.get("template_id", "")) != "q_village_missing_tools_23":
+		var template_id: String = str(state.get("template_id", ""))
+		if template_id not in ["q_village_missing_tools_23", "q_village_tracks_04"]:
 			continue
-		if not state.has("tools_cache_tile"):
+		var site_key: String = "tracks_site_tile" if template_id == "q_village_tracks_04" else "tools_cache_tile"
+		var prop_id: String = "cart_mark" if template_id == "q_village_tracks_04" else "tools_cache"
+		if not state.has(site_key):
 			var settlement: Dictionary = {}
 			SignalBus.village_quest_settlement_queried.emit(str(state.get("settlement_id", "")), settlement)
 			if not settlement.has("tile") or Config.tile_distance(settlement["tile"], Config.chunk_origin(chunk)) > 40:
@@ -271,13 +299,13 @@ func _on_chunk_loaded(chunk: Vector2i) -> void:
 			SignalBus.village_tools_cache_site_queried.emit(settlement["tile"], site)
 			if not site.has("tile"):
 				continue
-			state["tools_cache_tile"] = Config.vec2i_to_key(site["tile"])
+			state[site_key] = Config.vec2i_to_key(site["tile"])
 			_active_quests[quest_id] = state
-			SignalBus.village_quest_prop_spawn_requested.emit(str(quest_id), "tools_cache", site["tile"])
+			SignalBus.village_quest_prop_spawn_requested.emit(str(quest_id), prop_id, site["tile"])
 			_emit_snapshot()
-		var tile: Vector2i = Config.key_to_vec2i(str(state.get("tools_cache_tile", "")))
+		var tile: Vector2i = Config.key_to_vec2i(str(state.get(site_key, "")))
 		if Config.tile_to_chunk(tile) == chunk:
-			SignalBus.village_quest_prop_spawn_requested.emit(str(quest_id), "tools_cache", tile)
+			SignalBus.village_quest_prop_spawn_requested.emit(str(quest_id), prop_id, tile)
 
 func _try_finish_tools_investigation(quest_id: String) -> void:
 	var state: Dictionary = _active_quests[quest_id]
@@ -418,7 +446,7 @@ func _complete_village_quest(quest_id: String, state: Dictionary) -> void:
 			inventory.add_silver(int(match_number.get_string()))
 	_active_quests.erase(quest_id)
 	_completed_quests[quest_id] = state
-	if str(state.get("template_id", "")) == "q_village_missing_tools_23":
+	if str(state.get("template_id", "")) in ["q_village_missing_tools_23", "q_village_tracks_04"]:
 		SignalBus.village_quest_prop_remove_requested.emit(quest_id)
 	SignalBus.quest_completed.emit(quest_id)
 	SignalBus.local_rep_change_requested.emit(str(state["settlement_id"]), 5, "quest_" + quest_id)
@@ -439,7 +467,7 @@ func fail_quest(quest_id: String, reason: String = "timeout") -> void:
 		SignalBus.local_rep_change_requested.emit(str(state["settlement_id"]), -5, "quest_failed_" + quest_id)
 	_active_quests.erase(quest_id)
 	_failed_quests[quest_id] = state
-	if str(state.get("template_id", "")) == "q_village_missing_tools_23":
+	if str(state.get("template_id", "")) in ["q_village_missing_tools_23", "q_village_tracks_04"]:
 		SignalBus.village_quest_prop_remove_requested.emit(quest_id)
 	var def: Dictionary = _quests_defs.get(quest_id, {})
 	var fail_cons: Dictionary = def.get("fail_consequence", {})
@@ -577,9 +605,12 @@ func _on_save_data_loaded(bundle: Dictionary) -> void:
 	SignalBus.village_quest_props_clear_requested.emit()
 	for quest_id: Variant in _active_quests.keys():
 		var state: Dictionary = _active_quests[quest_id]
-		if str(state.get("template_id", "")) != "q_village_missing_tools_23" or not state.has("tools_cache_tile"):
+		var template_id: String = str(state.get("template_id", ""))
+		if template_id not in ["q_village_missing_tools_23", "q_village_tracks_04"]:
 			continue
-		SignalBus.village_quest_prop_spawn_requested.emit(str(quest_id), "tools_cache", Config.key_to_vec2i(str(state["tools_cache_tile"])))
+		var site_key: String = "tracks_site_tile" if template_id == "q_village_tracks_04" else "tools_cache_tile"
+		if state.has(site_key):
+			SignalBus.village_quest_prop_spawn_requested.emit(str(quest_id), "cart_mark" if template_id == "q_village_tracks_04" else "tools_cache", Config.key_to_vec2i(str(state[site_key])))
 	if not w.has("quests"):
 		_start_initial_quest()
 	_emit_snapshot()
