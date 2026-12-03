@@ -15,7 +15,7 @@ func _capture() -> void:
 	GameManager.set_day_and_hour(1, 12.0)
 	var world: WorldSystem = main.get_node("World") as WorldSystem
 	var center: Vector2i = WorldLayout.start_tile()
-	var ids: Array[String] = ["storage", "bed", "forge", "workbench", "furnace", "alchemy_station", "research_table", "iron_vault", "ore_smelter", "water_collector", "campfire", "well", "spike_trap", "pit_trap"]
+	var ids: Array[String] = ["storage", "bed", "forge", "workbench", "furnace", "alchemy_station", "research_table", "iron_vault", "ore_smelter", "water_collector", "campfire", "well", "spike_trap", "pit_trap", "water_mill", "mechanical_water_mill"]
 	for index: int in range(ids.size()):
 		var structure := StructureEntity.new()
 		structure.structure_id = ids[index]

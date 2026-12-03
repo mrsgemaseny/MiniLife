@@ -132,7 +132,7 @@ func _process(delta: float) -> void:
 
 
 static var _structure_tex_cache: Dictionary = {}
-const TOPDOWN_TEXTURES: Array[String] = ["chest", "storage", "bed", "forge", "workbench", "furnace", "alchemy_station", "research_table", "iron_vault", "ore_smelter", "water_collector", "campfire", "well", "spike_trap", "pit_trap", "door", "wood_door"]
+const TOPDOWN_TEXTURES: Array[String] = ["chest", "storage", "bed", "forge", "workbench", "furnace", "alchemy_station", "research_table", "iron_vault", "ore_smelter", "water_collector", "campfire", "well", "spike_trap", "pit_trap", "water_mill", "mechanical_water_mill", "door", "wood_door"]
 
 
 static func _sprite_rect(struct_id: String, texture: Texture2D) -> Rect2:
