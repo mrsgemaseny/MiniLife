@@ -20,6 +20,7 @@ const ResourceNodeClass = preload("res://scripts/entities/resource_node.gd")
 const AnimalEntityClass = preload("res://scripts/entities/animal_entity.gd")
 const GlobalCellFogScript = preload("res://scripts/systems/world/global_cell_fog.gd")
 const SettlementMaterials = preload("res://scripts/systems/world/settlement_materials.gd")
+const AuthoredBaseRoofsScript = preload("res://scripts/systems/world/authored_base_roofs.gd")
 
 @onready var ground_tile_map: TileMap = $GroundTileMap
 @onready var chunk_container: Node2D = $ChunkContainer
@@ -56,6 +57,7 @@ var _story_patrol: Array[NPCBase] = []
 var _bridge_site_cache: Dictionary = {}
 var _village_quest_props: Dictionary = {}
 var _village_quest_prop_tiles: Dictionary = {}
+var _authored_roofs: Node2D
 
 
 func _ready() -> void:
@@ -88,6 +90,10 @@ func _ready() -> void:
 	_ground_loot = GroundLoot.new()
 	_ground_loot.name = "GroundLoot"
 	add_child(_ground_loot)
+	_authored_roofs = AuthoredBaseRoofsScript.new()
+	_authored_roofs.name = "AuthoredBaseRoofs"
+	add_child(_authored_roofs)
+	_authored_roofs.configure(_base_overlay, self)
 
 	SignalBus.game_started.connect(_on_game_started)
 	SignalBus.player_tile_changed.connect(_on_player_tile_changed)

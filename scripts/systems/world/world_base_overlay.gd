@@ -4,6 +4,7 @@ extends RefCounted
 const MAX_LOADED_BASES: int = 3
 const RIVERSIDE_SOURCE: String = BaseTemplateCatalog.SOURCE_ROOT + "MiniLife_Living_Riverside_Village_36.json"
 const RIVERSIDE_CENTERLINE_PATH: String = "res://data/base_tiles/riverside_centerline.json"
+const ROOFS_PATH: String = "res://data/base_tiles/roofs.json"
 const TOKEN_TO_POINT_TYPE: Dictionary = {
 	"settlement_castle": "castle",
 	"settlement_city": "city",
@@ -25,6 +26,8 @@ var _order: Array[Vector2i] = []
 var _riverside_centers: Dictionary = {}
 var _riverside_half_width: int = 3
 var _preserved_bridge_water: Dictionary[Vector2i, bool] = {}
+var _roof_templates: Dictionary = {}
+var _roof_cache: Dictionary[Vector2i, Array] = {}
 
 
 func setup(seed_value: int, generator_version: int) -> void:
@@ -35,10 +38,19 @@ func setup(seed_value: int, generator_version: int) -> void:
 	_empty_cells.clear()
 	_order.clear()
 	_preserved_bridge_water.clear()
+	_roof_cache.clear()
 	if _enabled and _catalog == null:
 		_catalog = BaseTemplateCatalog.load_default()
 		if _catalog == null:
 			_enabled = false
+	if _enabled and _roof_templates.is_empty():
+		var roof_file: FileAccess = FileAccess.open(ROOFS_PATH, FileAccess.READ)
+		if roof_file != null:
+			var roof_data: Variant = JSON.parse_string(roof_file.get_as_text())
+			if roof_data is Dictionary and int(roof_data.get("schema_version", 0)) == 1:
+				for entry: Variant in roof_data.get("templates", []):
+					if entry is Dictionary:
+						_roof_templates[str(entry.get("source", ""))] = entry
 	if _enabled and _riverside_centers.is_empty():
 		var file: FileAccess = FileAccess.open(RIVERSIDE_CENTERLINE_PATH, FileAccess.READ)
 		if file != null:
@@ -66,6 +78,37 @@ func token_at(tile: Vector2i) -> String:
 		if not _riverside_centers.has(str(local.y)) or absi(local.x - int(_riverside_centers[str(local.y)])) > _riverside_half_width:
 			return ""
 	return token
+
+
+func roofs_for_cell(cell: Vector2i) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if _roof_cache.has(cell):
+		result.assign(_roof_cache[cell])
+		return result
+	var placement: Dictionary = placement_for_cell(cell)
+	if placement.is_empty():
+		_roof_cache[cell] = []
+		return result
+	var template: PackedBaseTemplate = placement["template"] as PackedBaseTemplate
+	var relative: String = template.source_path.trim_prefix(BaseTemplateCatalog.SOURCE_ROOT)
+	var entry: Dictionary = _roof_templates.get(relative, {})
+	if int(entry.get("block_count", -1)) != template.block_count:
+		_roof_cache[cell] = []
+		return result
+	var origin: Vector2i = cell * GlobalLandscapeMap.CELL_TILES + (placement["offset"] as Vector2i)
+	for item: Variant in entry.get("rooms", []):
+		if not item is Dictionary:
+			continue
+		var room: Dictionary = item as Dictionary
+		var entrances: Array[Vector2i] = []
+		for pair: Variant in room.get("entrances", []):
+			if pair is Array and pair.size() == 2:
+				entrances.append(origin + Vector2i(int(pair[0]), int(pair[1])))
+		result.append({"rect": Rect2i(origin + Vector2i(int(room.get("x", 0)), int(room.get("y", 0))),
+			Vector2i(int(room.get("width", 0)), int(room.get("height", 0)))),
+			"floor": str(room.get("floor", "wood_floor")), "entrances": entrances})
+	_roof_cache[cell] = result
+	return result
 
 
 func preserve_bridge_water(quest_state: Dictionary) -> void:
