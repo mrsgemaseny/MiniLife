@@ -132,7 +132,7 @@ func _process(delta: float) -> void:
 
 
 static var _structure_tex_cache: Dictionary = {}
-const TOPDOWN_TEXTURES: Array[String] = ["chest", "storage", "bed", "forge", "workbench", "furnace", "alchemy_station", "research_table", "iron_vault", "ore_smelter", "water_collector", "campfire", "well", "spike_trap", "pit_trap", "water_mill", "mechanical_water_mill", "door", "wood_door"]
+const TOPDOWN_TEXTURES: Array[String] = ["chest", "storage", "bed", "forge", "workbench", "furnace", "alchemy_station", "research_table", "iron_vault", "ore_smelter", "water_collector", "campfire", "well", "spike_trap", "pit_trap", "water_mill", "mechanical_water_mill", "torch", "door", "wood_door"]
 
 
 static func _sprite_rect(struct_id: String, texture: Texture2D) -> Rect2:
@@ -160,8 +160,6 @@ static func _get_structure_tex(struct_id: String) -> Texture2D:
 		mapped_name = "chest"
 	
 	var path: String = "res://assets/sprites/structures/" + ("topdown/" if struct_id in TOPDOWN_TEXTURES else "") + mapped_name + ".png"
-	if struct_id == "torch":
-		path = "res://assets/sprites/items/torch.png"
 	var tex: Texture2D = null
 	if ResourceLoader.exists(path):
 		tex = load(path) as Texture2D
@@ -220,7 +218,7 @@ func _draw() -> void:
 			draw_line(Vector2(-4.0, -2.0), Vector2(3.0, 1.0), Color("75482e"), 1.0)
 		if structure_id == "torch":
 			var flame_phase: float = sin(Time.get_ticks_msec() * 0.015)
-			var flame_pt: Vector2 = Vector2(0.0, sprite_rect.position.y + 6.0)
+			var flame_pt: Vector2 = Vector2(0.0, 5.0)
 			draw_circle(flame_pt, 5.5 + flame_phase * 0.9, Color(1.0, 0.85, 0.30, 0.95))
 			draw_circle(flame_pt + Vector2(0.0, -2.5), 3.4 + flame_phase * 0.6, Color(1.0, 0.45, 0.12, 0.90))
 			draw_circle(flame_pt + Vector2(0.0, -4.5), 1.6, Color(1.0, 0.95, 0.70, 0.95))
